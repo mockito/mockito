@@ -17,6 +17,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.mockito.InOrder;
 import org.mockito.Mock;
+import org.mockito.exceptions.base.MockitoAssertionError;
 import org.mockito.exceptions.base.MockitoException;
 import org.mockito.exceptions.verification.VerificationInOrderFailure;
 import org.mockito.junit.MockitoRule;
@@ -88,6 +89,23 @@ public class VerificationInOrderWithTimeoutTest {
                 .hasMessageContaining("Wanted but not invoked:\nmock1.oneArg('a');")
                 .hasMessageContaining(
                         "Wanted anywhere AFTER following interaction:\nmock2.oneArg('b');");
+    }
+
+    @Test
+    public void should_not_accept_an_in_order_call_that_arrives_after_the_timeout() {
+        // when: the call arrives after the timeout, but before twice the timeout has passed
+        async.runAfter(1300, callMock(mock1, 'a'));
+
+        // then
+        final InOrder inOrder = inOrder(mock1);
+        Assertions.assertThatThrownBy(
+                        new ThrowableAssert.ThrowingCallable() {
+                            public void call() {
+                                inOrder.verify(mock1, timeout(1000)).oneArg('a');
+                            }
+                        })
+                .isInstanceOf(MockitoAssertionError.class)
+                .hasMessageContaining("Wanted but not invoked");
     }
 
     @Test

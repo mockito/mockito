@@ -43,12 +43,11 @@ public class VerificationWrapperInOrderWrapper implements VerificationMode {
             final VerificationOverTimeImpl verificationOverTime =
                     (VerificationOverTimeImpl) verificationMode;
             if (verificationOverTime.isReturnOnSuccess()) {
-                return new VerificationOverTimeImpl(
-                        verificationOverTime.getPollingPeriodMillis(),
-                        verificationOverTime.getTimer().duration(),
-                        wrapInOrder(
-                                verificationWrapper, verificationOverTime.getDelegate(), inOrder),
-                        verificationOverTime.isReturnOnSuccess());
+                // copySelfWithNewVerificationMode wraps the result in the timed verification
+                // again, so only the delegate is wrapped here. A second timed layer would start a
+                // new window on the final pass at the deadline and accept late invocations.
+                return wrapInOrder(
+                        verificationWrapper, verificationOverTime.getDelegate(), inOrder);
             }
         }
 
