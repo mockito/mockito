@@ -143,7 +143,10 @@ import org.mockito.junit.MockitoJUnitRunner;
  *
  *
  * <p>
- * Again, note that &#064;InjectMocks will only inject mocks/spies created using the &#64;Spy or &#64;Mock annotation.
+ * Again, note that &#064;InjectMocks only uses mocks/spies found in fields of the test class when Mockito initializes
+ * the annotated fields. These can be declared with the &#064;Mock or &#064;Spy annotation, or created programmatically
+ * with <code>Mockito.mock()</code> or <code>Mockito.spy()</code> before initialization. Local variables are not
+ * considered.
  * </p>
  *
  * <p>
