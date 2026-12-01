@@ -1899,6 +1899,26 @@ public class Mockito extends ArgumentMatchers {
      * <p>
      * This implementation first tries the global configuration and if there is no global configuration then
      * it will use a default answer that returns zeros, empty collections, nulls, etc.
+     * <p>
+     * The global configuration is a class named {@code org.mockito.configuration.MockitoConfiguration}
+     * implementing {@link org.mockito.configuration.IMockitoConfiguration} that is discovered on the
+     * classpath. For example, to make {@link #RETURNS_SMART_NULLS} the default answer of every mock
+     * in a project:
+     * <pre class="code"><code class="java">
+     *   package org.mockito.configuration;
+     *
+     *   import org.mockito.Mockito;
+     *   import org.mockito.stubbing.Answer;
+     *
+     *   public class MockitoConfiguration implements IMockitoConfiguration {
+     *       public Answer&lt;Object&gt; getDefaultAnswer() {
+     *           return Mockito.RETURNS_SMART_NULLS;
+     *       }
+     *   }
+     * </code></pre>
+     * The configured default answer applies to mocks created programmatically and to fields
+     * annotated with {@link org.mockito.Mock @Mock}, unless an explicit answer is requested,
+     * e.g. via {@link org.mockito.Mock#answer()} or {@link MockSettings#defaultAnswer(Answer)}.
      */
     public static final Answer<Object> RETURNS_DEFAULTS = Answers.RETURNS_DEFAULTS;
 
