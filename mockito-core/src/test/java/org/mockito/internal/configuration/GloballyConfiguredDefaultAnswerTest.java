@@ -68,8 +68,7 @@ public class GloballyConfiguredDefaultAnswerTest {
         Foo unStubbed = annotatedMock.bar();
 
         assertThat(unStubbed).isNotNull();
-        assertThatThrownBy(() -> unStubbed.bar())
-                .isInstanceOf(SmartNullPointerException.class);
+        assertThatThrownBy(() -> unStubbed.bar()).isInstanceOf(SmartNullPointerException.class);
     }
 
     @Test
