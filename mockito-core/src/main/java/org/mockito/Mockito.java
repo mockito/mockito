@@ -1910,7 +1910,8 @@ public class Mockito extends ArgumentMatchers {
      *   import org.mockito.Mockito;
      *   import org.mockito.stubbing.Answer;
      *
-     *   public class MockitoConfiguration implements IMockitoConfiguration {
+     *   public class MockitoConfiguration extends DefaultMockitoConfiguration {
+     *       &#064;Override
      *       public Answer&lt;Object&gt; getDefaultAnswer() {
      *           return Mockito.RETURNS_SMART_NULLS;
      *       }
