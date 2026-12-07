@@ -14,6 +14,7 @@ import org.junit.Test;
 import org.mockito.MockMakers;
 import org.mockito.MockSettings;
 import org.mockito.Mockito;
+import org.mockito.exceptions.base.MockitoException;
 import org.mockito.internal.creation.MockSettingsImpl;
 import org.mockito.plugins.MockMaker;
 import org.mockitoutil.ClassLoaders;
@@ -121,6 +122,25 @@ public class SubclassByteBuddyMockMakerTest
         MockMaker.TypeMockability mockable = mockMaker.isTypeMockable(int.class);
         assertThat(mockable.mockable()).isFalse();
         assertThat(mockable.nonMockableReason()).contains("primitive");
+    }
+
+    @Test
+    public void is_type_mockable_excludes_enums() {
+        MockMaker.TypeMockability simpleEnum = mockMaker.isTypeMockable(SimpleEnum.class);
+        assertThat(simpleEnum.mockable()).isFalse();
+        assertThat(simpleEnum.nonMockableReason()).contains("enum");
+
+        MockMaker.TypeMockability enumWithBody = mockMaker.isTypeMockable(EnumWithBody.class);
+        assertThat(enumWithBody.mockable()).isFalse();
+        assertThat(enumWithBody.nonMockableReason()).contains("enum");
+
+        assertThatExceptionOfType(MockitoException.class)
+                .isThrownBy(
+                        () ->
+                                mock(
+                                        EnumWithBody.class,
+                                        withSettings().mockMaker(MockMakers.SUBCLASS)))
+                .withMessageContaining("enum class");
     }
 
     @Test
@@ -276,5 +296,18 @@ public class SubclassByteBuddyMockMakerTest
 
         @SampleAnnotation("bar")
         void sampleMethod();
+    }
+
+    enum SimpleEnum {
+        A
+    }
+
+    enum EnumWithBody {
+        A {
+            @Override
+            void foo() {}
+        };
+
+        abstract void foo();
     }
 }

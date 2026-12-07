@@ -5,11 +5,14 @@
 package org.mockito.internal.stubbing.answers;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.Assume.assumeTrue;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import org.junit.Test;
+import org.mockito.internal.configuration.plugins.Plugins;
+import org.mockito.plugins.InlineMockMaker;
 
 public class DeepStubReturnsEnumJava11Test {
     private static final String MOCK_VALUE = "Mock";
@@ -23,6 +26,7 @@ public class DeepStubReturnsEnumJava11Test {
 
     @Test
     public void deep_stub_can_mock_enum_class_Issue_2984() {
+        assumeTrue(Plugins.getMockMaker() instanceof InlineMockMaker);
         final var mock = mock(TestEnum.class, RETURNS_DEEP_STUBS);
         when(mock.getValue()).thenReturn(MOCK_VALUE);
         assertThat(mock.getValue()).isEqualTo(MOCK_VALUE);
@@ -30,6 +34,7 @@ public class DeepStubReturnsEnumJava11Test {
 
     @Test
     public void deep_stub_can_mock_enum_method_Issue_2984() {
+        assumeTrue(Plugins.getMockMaker() instanceof InlineMockMaker);
         final var mock = mock(TestClass.class, RETURNS_DEEP_STUBS);
         assertThat(mock.getTestEnum().getValue()).isEqualTo(null);
 
