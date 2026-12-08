@@ -82,6 +82,24 @@ public class GenericMetadataSupportTest {
         public abstract class AbstractInner implements MiddleInterface<T> {}
     }
 
+    interface NestedMaps {
+        Map<String, Map<String, List<String>>> structure();
+    }
+
+    @Test
+    public void resolves_type_variable_to_nested_map_without_rebinding_parent() throws Exception {
+        GenericMetadataSupport outer =
+                inferFrom(NestedMaps.class)
+                        .resolveGenericReturnType(NestedMaps.class.getMethod("structure"));
+        Method get = Map.class.getMethod("get", Object.class);
+
+        GenericMetadataSupport inner = outer.resolveGenericReturnType(get);
+
+        assertThat(inner.rawType()).isEqualTo(Map.class);
+        assertThat(inner.resolveGenericReturnType(get).rawType()).isEqualTo(List.class);
+        assertThat(outer.resolveGenericReturnType(get).rawType()).isEqualTo(Map.class);
+    }
+
     @Test
     public void typeVariable_of_self_type() {
         GenericMetadataSupport genericMetadata =
