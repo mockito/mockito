@@ -165,6 +165,7 @@ public class SubclassByteBuddyMockMaker implements ClassCreatingMockMaker {
             @Override
             public boolean mockable() {
                 return !type.isPrimitive()
+                        && !type.isEnum()
                         && !Modifier.isFinal(type.getModifiers())
                         && !TypeSupport.INSTANCE.isSealed(type);
             }
@@ -176,6 +177,9 @@ public class SubclassByteBuddyMockMaker implements ClassCreatingMockMaker {
                 }
                 if (type.isPrimitive()) {
                     return "primitive type";
+                }
+                if (type.isEnum()) {
+                    return "enum class";
                 }
                 if (Modifier.isFinal(type.getModifiers())) {
                     return "final class";
