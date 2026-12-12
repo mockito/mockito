@@ -100,6 +100,25 @@ public class GenericMetadataSupportTest {
         assertThat(outer.resolveGenericReturnType(get).rawType()).isEqualTo(Map.class);
     }
 
+    interface ListOfMaps {
+        List<Map<String, List<String>>> structure();
+    }
+
+    @Test
+    public void resolves_list_element_to_map_after_resolving_map_value() throws Exception {
+        GenericMetadataSupport list =
+                inferFrom(ListOfMaps.class)
+                        .resolveGenericReturnType(ListOfMaps.class.getMethod("structure"));
+        Method listGet = List.class.getMethod("get", int.class);
+        Method mapGet = Map.class.getMethod("get", Object.class);
+
+        GenericMetadataSupport element = list.resolveGenericReturnType(listGet);
+
+        assertThat(element.rawType()).isEqualTo(Map.class);
+        assertThat(element.resolveGenericReturnType(mapGet).rawType()).isEqualTo(List.class);
+        assertThat(list.resolveGenericReturnType(listGet).rawType()).isEqualTo(Map.class);
+    }
+
     @Test
     public void typeVariable_of_self_type() {
         GenericMetadataSupport genericMetadata =

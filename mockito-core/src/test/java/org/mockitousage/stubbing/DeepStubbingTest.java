@@ -429,4 +429,20 @@ public class DeepStubbingTest extends TestBase {
     interface NestedMaps {
         Map<String, Map<String, List<String>>> structure();
     }
+
+    @Test
+    public void deep_stubs_resolve_list_of_maps_independently() {
+        ListOfMaps mock = mock(ListOfMaps.class, RETURNS_DEEP_STUBS);
+
+        when(mock.structure().get(0).get("inner").get(0)).thenReturn("leaf");
+
+        assertThat(mock.structure().get(0)).isInstanceOf(Map.class);
+        assertThat(mock.structure().get(0).get("inner")).isInstanceOf(List.class);
+        assertThat(mock.structure().get(1)).isInstanceOf(Map.class);
+        assertEquals("leaf", mock.structure().get(0).get("inner").get(0));
+    }
+
+    interface ListOfMaps {
+        List<Map<String, List<String>>> structure();
+    }
 }
