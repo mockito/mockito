@@ -6,9 +6,13 @@ package org.mockito.internal.stubbing;
 
 import static org.mockito.internal.exceptions.Reporter.incorrectUseOfApi;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 
 import org.mockito.invocation.Invocation;
+import org.mockito.invocation.MatchableInvocation;
 import org.mockito.quality.Strictness;
 import org.mockito.stubbing.Answer;
 import org.mockito.stubbing.OngoingStubbing;
@@ -16,11 +20,23 @@ import org.mockito.stubbing.OngoingStubbing;
 public class OngoingStubbingImpl<T> extends BaseStubbing<T> {
 
     private final InvocationContainerImpl invocationContainer;
+    private final MatchableInvocation target;
+    private Set<Invocation> nestedInvocations = Collections.emptySet();
     private Strictness strictness;
 
-    public OngoingStubbingImpl(InvocationContainerImpl invocationContainer) {
-        super(invocationContainer.invokedMock());
+    public OngoingStubbingImpl(
+            InvocationContainerImpl invocationContainer, MatchableInvocation target) {
+        super(target.getInvocation().getMock());
         this.invocationContainer = invocationContainer;
+        this.target = target;
+    }
+
+    public void recordNestedInvocation(Invocation invocation) {
+        if (nestedInvocations.isEmpty()) {
+            // Equal calls from another thread must remain available for verification.
+            nestedInvocations = Collections.newSetFromMap(new IdentityHashMap<>(2));
+        }
+        nestedInvocations.add(invocation);
     }
 
     @Override
@@ -29,7 +45,7 @@ public class OngoingStubbingImpl<T> extends BaseStubbing<T> {
             throw incorrectUseOfApi();
         }
 
-        invocationContainer.addAnswer(answer, strictness);
+        invocationContainer.addAnswer(answer, strictness, target, nestedInvocations);
         return new ConsecutiveStubbing<T>(invocationContainer);
     }
 

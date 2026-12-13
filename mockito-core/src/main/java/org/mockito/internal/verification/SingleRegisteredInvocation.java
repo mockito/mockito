@@ -7,6 +7,7 @@ package org.mockito.internal.verification;
 import java.io.Serializable;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 import org.mockito.invocation.Invocation;
 
@@ -20,8 +21,10 @@ public class SingleRegisteredInvocation implements RegisteredInvocations, Serial
     }
 
     @Override
-    public void removeLast() {
-        invocation = null;
+    public void remove(Invocation target, Set<Invocation> nestedInvocations) {
+        if (invocation == target || nestedInvocations.contains(invocation)) {
+            invocation = null;
+        }
     }
 
     @Override

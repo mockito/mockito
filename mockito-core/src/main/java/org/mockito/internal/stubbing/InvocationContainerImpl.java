@@ -11,6 +11,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Set;
 
 import org.mockito.exceptions.base.MockitoException;
 import org.mockito.internal.invocation.StubInfoImpl;
@@ -52,14 +53,30 @@ public class InvocationContainerImpl implements InvocationContainer, Serializabl
     }
 
     public void addAnswer(Answer<?> answer, Strictness stubbingStrictness) {
-        registeredInvocations.removeLast();
-        addAnswer(answer, false, stubbingStrictness);
+        addAnswer(answer, stubbingStrictness, invocationForStubbing, Collections.emptySet());
+    }
+
+    void addAnswer(
+            Answer<?> answer,
+            Strictness stubbingStrictness,
+            MatchableInvocation target,
+            Set<Invocation> nestedInvocations) {
+        registeredInvocations.remove(target.getInvocation(), nestedInvocations);
+        addAnswer(answer, false, stubbingStrictness, target);
     }
 
     /** Adds new stubbed answer and returns the invocation matcher the answer was added to. */
     public StubbedInvocationMatcher addAnswer(
             Answer<?> answer, boolean isConsecutive, Strictness stubbingStrictness) {
-        Invocation invocation = invocationForStubbing.getInvocation();
+        return addAnswer(answer, isConsecutive, stubbingStrictness, invocationForStubbing);
+    }
+
+    private StubbedInvocationMatcher addAnswer(
+            Answer<?> answer,
+            boolean isConsecutive,
+            Strictness stubbingStrictness,
+            MatchableInvocation target) {
+        Invocation invocation = target.getInvocation();
         mockingProgress().stubbingCompleted();
         if (answer instanceof ValidableAnswer) {
             ((ValidableAnswer) answer).validateFor(invocation);
@@ -71,9 +88,7 @@ public class InvocationContainerImpl implements InvocationContainer, Serializabl
             } else {
                 Strictness effectiveStrictness =
                         stubbingStrictness != null ? stubbingStrictness : this.mockStrictness;
-                stubbed.addFirst(
-                        new StubbedInvocationMatcher(
-                                answer, invocationForStubbing, effectiveStrictness));
+                stubbed.addFirst(new StubbedInvocationMatcher(answer, target, effectiveStrictness));
             }
             return stubbed.getFirst();
         }

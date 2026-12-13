@@ -34,6 +34,7 @@ import org.mockito.verification.VerificationMode;
 public class MockHandlerImpl<T> implements MockHandler<T> {
 
     private static final long serialVersionUID = -2917871070982574165L;
+    private static final ThreadLocal<OngoingStubbingImpl<?>> currentSpyCall = new ThreadLocal<>();
 
     InvocationContainerImpl invocationContainer;
 
@@ -65,6 +66,7 @@ public class MockHandlerImpl<T> implements MockHandler<T> {
         // Suspend unfinished-stubbing detection for intermediate deep-stub invocations.
         Location suspendedStubbing = null;
         boolean stubbingSuspended = false;
+        boolean outerSpyCall = false;
         if (verificationMode == null
                 && mockingProgress().isAwaitingStubbingTarget()
                 && isDeepStubsAnswer(mockSettings.getDefaultAnswer())) {
@@ -99,7 +101,7 @@ public class MockHandlerImpl<T> implements MockHandler<T> {
             // prepare invocation for stubbing
             invocationContainer.setInvocationForPotentialStubbing(invocationMatcher);
             OngoingStubbingImpl<T> ongoingStubbing =
-                    new OngoingStubbingImpl<T>(invocationContainer);
+                    new OngoingStubbingImpl<>(invocationContainer, invocationMatcher);
             mockingProgress().reportOngoingStubbing(ongoingStubbing);
 
             // look for existing answer for this invocation
@@ -109,6 +111,18 @@ public class MockHandlerImpl<T> implements MockHandler<T> {
                     stubbing,
                     invocationContainer.getStubbingsAscending(),
                     mockSettings);
+
+            // Only when() can tell us whether this real call was part of stubbing.
+            Answer<?> defaultAnswer = mockSettings.getDefaultAnswer();
+            if (defaultAnswer == Answers.CALLS_REAL_METHODS) {
+                OngoingStubbingImpl<?> outer = currentSpyCall.get();
+                if (outer == null) {
+                    currentSpyCall.set(ongoingStubbing);
+                    outerSpyCall = true;
+                } else if (outer.getMock() == invocation.getMock()) {
+                    outer.recordNestedInvocation(invocation);
+                }
+            }
 
             if (stubbing != null) {
                 stubbing.captureArgumentsFrom(invocation);
@@ -122,7 +136,7 @@ public class MockHandlerImpl<T> implements MockHandler<T> {
                 }
             } else {
                 try {
-                    Object ret = mockSettings.getDefaultAnswer().answer(invocation);
+                    Object ret = defaultAnswer.answer(invocation);
                     DefaultAnswerValidator.validateReturnValueFor(invocation, ret);
 
                     return ret;
@@ -146,6 +160,9 @@ public class MockHandlerImpl<T> implements MockHandler<T> {
             }
             throw failure;
         } finally {
+            if (outerSpyCall) {
+                currentSpyCall.remove();
+            }
             if (stubbingSuspended) {
                 mockingProgress().resumeStubbingInProgress(suspendedStubbing);
             }
