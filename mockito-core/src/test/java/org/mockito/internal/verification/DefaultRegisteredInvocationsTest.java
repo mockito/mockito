@@ -4,8 +4,14 @@
  */
 package org.mockito.internal.verification;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -20,6 +26,24 @@ public class DefaultRegisteredInvocationsTest extends TestBase {
     @Before
     public void setup() {
         invocations = new DefaultRegisteredInvocations();
+    }
+
+    @Test
+    public void should_keep_equal_invocations_interleaved_with_stubbing() {
+        InvocationBuilder builder = new InvocationBuilder();
+        Invocation target = builder.toInvocation();
+        Invocation other = builder.toInvocation();
+        Invocation nested = builder.toInvocation();
+        invocations.add(target);
+        invocations.add(other);
+        invocations.add(nested);
+
+        Set<Invocation> selfCalls = Collections.newSetFromMap(new IdentityHashMap<>());
+        selfCalls.add(nested);
+        invocations.remove(target, selfCalls);
+
+        assertEquals(1, invocations.getAll().size());
+        assertSame(other, invocations.getAll().get(0));
     }
 
     @Test

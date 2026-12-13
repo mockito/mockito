@@ -12,6 +12,7 @@ import static org.mockito.Mockito.*;
 import java.util.Arrays;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import org.junit.Test;
 import org.mockito.InOrder;
@@ -20,12 +21,52 @@ import org.mockito.exceptions.base.MockitoException;
 import org.mockito.exceptions.verification.NoInteractionsWanted;
 import org.mockito.exceptions.verification.TooFewActualInvocations;
 import org.mockito.exceptions.verification.VerificationInOrderFailure;
+import org.mockito.stubbing.OngoingStubbing;
 import org.mockitoutil.TestBase;
 
 public class SpyingOnRealObjectsTest extends TestBase {
 
     List<String> list = new LinkedList<String>();
     List<String> spy = Mockito.spy(list);
+
+    static class Calculator {
+        int square() {
+            return value() * value();
+        }
+
+        int value() {
+            return unit();
+        }
+
+        int unit() {
+            return 1;
+        }
+    }
+
+    @Test
+    public void should_exclude_self_calls_made_while_stubbing_a_spy() {
+        Calculator calculator = spy(new Calculator());
+        when(calculator.value()).thenReturn(11);
+
+        assertEquals(121, calculator.square());
+        verify(calculator).square();
+        verify(calculator, times(2)).value();
+        verifyNoMoreInteractions(calculator);
+    }
+
+    @Test
+    public void should_keep_real_calls_before_and_during_spy_stubbing() {
+        Calculator calculator = spy(new Calculator());
+        assertEquals(1, calculator.unit());
+        OngoingStubbing<Integer> stubbing = when(calculator.square());
+        assertEquals(1, (int) CompletableFuture.supplyAsync(calculator::unit).join());
+        stubbing.thenReturn(42);
+
+        assertEquals(42, calculator.square());
+        verify(calculator).square();
+        verify(calculator, times(2)).unit();
+        verifyNoMoreInteractions(calculator);
+    }
 
     @Test
     public void shouldVerify() {

@@ -5,6 +5,7 @@
 package org.mockito.internal.verification;
 
 import java.util.List;
+import java.util.Set;
 
 import org.mockito.invocation.Invocation;
 
@@ -12,7 +13,7 @@ public interface RegisteredInvocations {
 
     void add(Invocation invocation);
 
-    void removeLast();
+    void remove(Invocation target, Set<Invocation> nestedInvocations);
 
     List<Invocation> getAll();
 

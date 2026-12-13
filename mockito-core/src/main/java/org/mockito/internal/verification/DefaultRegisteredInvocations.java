@@ -7,8 +7,10 @@ package org.mockito.internal.verification;
 import static org.mockito.internal.util.ObjectMethodsGuru.isToStringMethod;
 
 import java.io.Serializable;
+import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.mockito.invocation.Invocation;
@@ -26,12 +28,22 @@ public class DefaultRegisteredInvocations implements RegisteredInvocations, Seri
     }
 
     @Override
-    public void removeLast() {
-        // TODO: add specific test for synchronization of this block (it is tested by
-        // InvocationContainerImplTest at the moment)
+    public void remove(Invocation target, Set<Invocation> nestedInvocations) {
         synchronized (invocations) {
-            if (!invocations.isEmpty()) {
+            if (invocations.peekLast() == target) {
                 invocations.removeLast();
+                return;
+            }
+            Iterator<Invocation> it = invocations.descendingIterator();
+            while (it.hasNext()) {
+                Invocation invocation = it.next();
+                if (invocation == target) {
+                    it.remove();
+                    return;
+                }
+                if (nestedInvocations.contains(invocation)) {
+                    it.remove();
+                }
             }
         }
     }
