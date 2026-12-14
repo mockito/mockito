@@ -44,8 +44,21 @@ public class InjectingAnnotationEngine implements AnnotationEngine {
     @Override
     public AutoCloseable process(Class<?> clazz, Object testInstance) {
         List<AutoCloseable> closeables = new ArrayList<>();
-        closeables.addAll(processIndependentAnnotations(testInstance.getClass(), testInstance));
-        closeables.add(injectCloseableMocks(testInstance));
+        try {
+            processIndependentAnnotations(testInstance.getClass(), testInstance, closeables);
+            closeables.add(injectCloseableMocks(testInstance));
+        } catch (RuntimeException e) {
+            // Release the static and construction mocks created so far, otherwise they stay
+            // registered on the current thread after the failure.
+            for (AutoCloseable closeable : closeables) {
+                try {
+                    closeable.close();
+                } catch (Exception suppressed) {
+                    e.addSuppressed(suppressed);
+                }
+            }
+            throw e;
+        }
         return () -> {
             for (AutoCloseable closeable : closeables) {
                 closeable.close();
@@ -53,9 +66,8 @@ public class InjectingAnnotationEngine implements AnnotationEngine {
         };
     }
 
-    private List<AutoCloseable> processIndependentAnnotations(
-            final Class<?> clazz, final Object testInstance) {
-        List<AutoCloseable> closeables = new ArrayList<>();
+    private void processIndependentAnnotations(
+            final Class<?> clazz, final Object testInstance, List<AutoCloseable> closeables) {
         Class<?> classContext = clazz;
         while (classContext != Object.class) {
             // this will create @Mocks, @Captors, etc:
@@ -65,7 +77,6 @@ public class InjectingAnnotationEngine implements AnnotationEngine {
 
             classContext = classContext.getSuperclass();
         }
-        return closeables;
     }
 
     /**
