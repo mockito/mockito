@@ -127,6 +127,9 @@ public class MockMethodAdvice extends MockMethodDispatcher {
     @Override
     public Callable<?> handle(Object instance, Method origin, Object[] arguments) throws Throwable {
         MockMethodInterceptor interceptor = interceptors.get(instance);
+        if (interceptor == InlineDelegateByteBuddyMockMaker.MOCK_ACCESS_SENTINEL) {
+            interceptor = ((MockAccess) instance).getMockitoInterceptor();
+        }
         if (interceptor == null) {
             interceptor = getSingletonMockInterceptor(instance);
         }
@@ -776,7 +779,8 @@ public class MockMethodAdvice extends MockMethodDispatcher {
             MockMethodAdvice mockMethodAdvice =
                     (MockMethodAdvice) MockMethodDispatcher.get(identifier, thiz);
             if (mockMethodAdvice != null) {
-                mockMethodAdvice.interceptors.put(thiz, thiz.getMockitoInterceptor());
+                mockMethodAdvice.interceptors.put(
+                        thiz, InlineDelegateByteBuddyMockMaker.MOCK_ACCESS_SENTINEL);
             }
         }
     }

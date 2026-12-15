@@ -124,7 +124,23 @@ public class InlineBytecodeGenerator implements BytecodeGenerator, ClassFileTran
                                                         isBridge()
                                                                 .or(isHashCode())
                                                                 .or(isEquals())
-                                                                .or(isDefaultFinalizer())))
+                                                                .or(isDefaultFinalizer())
+                                                                .or(
+                                                                        named(
+                                                                                        "getMockitoInterceptor")
+                                                                                .and(
+                                                                                        takesNoArguments())
+                                                                                .and(
+                                                                                        returns(
+                                                                                                MockMethodInterceptor
+                                                                                                        .class)))
+                                                                .or(
+                                                                        named(
+                                                                                        "setMockitoInterceptor")
+                                                                                .and(
+                                                                                        takesArguments(
+                                                                                                MockMethodInterceptor
+                                                                                                        .class)))))
                                         .and(
                                                 not(isDeclaredBy(nameStartsWith("java."))
                                                                 .<MethodDescription>and(

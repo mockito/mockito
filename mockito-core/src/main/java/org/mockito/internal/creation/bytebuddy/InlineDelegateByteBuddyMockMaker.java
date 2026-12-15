@@ -225,6 +225,18 @@ class InlineDelegateByteBuddyMockMaker
 
     private final BytecodeGenerator bytecodeGenerator;
 
+    /**
+     * Sentinel value stored in {@link #mocks} for mocks that implement {@link MockAccess}.
+     *
+     * <p>Subclassed mocks store their {@link MockMethodInterceptor} on the mock instance itself.
+     * Storing the interceptor as a value in {@link #mocks} would create a GC-root retention cycle
+     * whenever recorded invocations, stubbings, or captured arguments reference the mock directly
+     * or transitively. Storing this stateless sentinel instead keeps membership tracking and {@link
+     * #clearAllMocks()} working while letting the JVM collect unreachable mocks and their
+     * interceptors together.
+     */
+    static final MockMethodInterceptor MOCK_ACCESS_SENTINEL = new MockMethodInterceptor(null, null);
+
     private final WeakConcurrentMap<Object, MockMethodInterceptor> mocks =
             new WeakConcurrentMap<>(false);
 
@@ -415,9 +427,11 @@ class InlineDelegateByteBuddyMockMaker
             }
             MockMethodInterceptor mockMethodInterceptor =
                     new MockMethodInterceptor(handler, settings);
-            mocks.put(instance, mockMethodInterceptor);
             if (instance instanceof MockAccess) {
                 ((MockAccess) instance).setMockitoInterceptor(mockMethodInterceptor);
+                mocks.put(instance, MOCK_ACCESS_SENTINEL);
+            } else {
+                mocks.put(instance, mockMethodInterceptor);
             }
             mocks.expungeStaleEntries();
             return instance;
@@ -519,6 +533,9 @@ class InlineDelegateByteBuddyMockMaker
             interceptor = interceptors != null ? interceptors.get(mock) : null;
         } else {
             interceptor = mocks.get(mock);
+            if (interceptor == MOCK_ACCESS_SENTINEL) {
+                interceptor = ((MockAccess) mock).getMockitoInterceptor();
+            }
 
             if (interceptor == null) {
                 Map<Object, MockMethodInterceptor> singletonInterceptors = mockedSingletons.get();
@@ -560,9 +577,11 @@ class InlineDelegateByteBuddyMockMaker
                 throw new MockitoException(
                         "Cannot reset " + mock + " which is not currently registered as a mock");
             }
-            mocks.put(mock, mockMethodInterceptor);
             if (mock instanceof MockAccess) {
                 ((MockAccess) mock).setMockitoInterceptor(mockMethodInterceptor);
+                mocks.put(mock, MOCK_ACCESS_SENTINEL);
+            } else {
+                mocks.put(mock, mockMethodInterceptor);
             }
             mocks.expungeStaleEntries();
         }
@@ -581,11 +600,20 @@ class InlineDelegateByteBuddyMockMaker
                 entry.remove(mock);
             }
         } else {
-            mocks.put(
-                    mock,
+            MockMethodInterceptor existing = mocks.get(mock);
+            if (existing == null) {
+                return;
+            }
+            MockMethodInterceptor disabledInterceptor =
                     new MockMethodInterceptor(
                             DisabledMockHandler.HANDLER,
-                            DisabledMockHandler.HANDLER.getMockSettings()));
+                            DisabledMockHandler.HANDLER.getMockSettings());
+            if (existing == MOCK_ACCESS_SENTINEL) {
+                ((MockAccess) mock).setMockitoInterceptor(disabledInterceptor);
+                mocks.put(mock, MOCK_ACCESS_SENTINEL);
+            } else {
+                mocks.put(mock, disabledInterceptor);
+            }
         }
     }
 
