@@ -129,6 +129,57 @@ class MockitoExtensionMemoryLeakTest {
                 ScopedAndConcreteMockCase.capturedRef, "concrete mock alongside MockedStatic");
     }
 
+    @Test
+    void releases_nested_per_method_mock_before_outer_per_class_teardown()
+            throws InterruptedException {
+        OuterPerClassSpyWithNestedPerMethodCase.outerSpyRef = null;
+        OuterPerClassSpyWithNestedPerMethodCase.firstInnerMockRef = null;
+
+        assertAllTestsPass(OuterPerClassSpyWithNestedPerMethodCase.class);
+
+        assertGarbageCollected(
+                OuterPerClassSpyWithNestedPerMethodCase.outerSpyRef,
+                "outer PER_CLASS spy after outer teardown");
+    }
+
+    @Test
+    void releases_per_method_constructor_mock_before_next_test() throws InterruptedException {
+        PerMethodConstructorMockCase.firstConstructorMockRef = null;
+        PerMethodConstructorMockCase.secondConstructorMockRef = null;
+
+        assertAllTestsPass(PerMethodConstructorMockCase.class);
+
+        assertGarbageCollected(
+                PerMethodConstructorMockCase.secondConstructorMockRef,
+                "second PER_METHOD constructor @Mock after test destroy");
+    }
+
+    @Test
+    void preserves_per_class_inject_mocks_final_dependency_until_class_destroy()
+            throws InterruptedException {
+        PerClassInjectMocksFinalFieldCase.injectedMockRef = null;
+
+        assertAllTestsPass(PerClassInjectMocksFinalFieldCase.class);
+
+        assertGarbageCollected(
+                PerClassInjectMocksFinalFieldCase.injectedMockRef,
+                "PER_CLASS @InjectMocks final dependency mock after class destroy");
+    }
+
+    @Test
+    void keeps_per_method_parameter_mock_alive_until_outer_after_each_completes()
+            throws InterruptedException {
+        OuterAfterEachWithMethodParamMockCase.outerAfterEachSawLiveParamMock = false;
+        OuterAfterEachWithMethodParamMockCase.capturedRef = null;
+
+        assertAllTestsPass(OuterAfterEachWithMethodParamMockCase.class);
+
+        assertThat(OuterAfterEachWithMethodParamMockCase.outerAfterEachSawLiveParamMock).isTrue();
+        assertGarbageCollected(
+                OuterAfterEachWithMethodParamMockCase.capturedRef,
+                "PER_METHOD parameter mock after outer afterEach extension");
+    }
+
     @ExtendWith(MockitoExtension.class)
     static class InterfaceSelfReferenceCase {
         static WeakReference<SomeInterface> capturedRef;
@@ -337,6 +388,137 @@ class MockitoExtensionMemoryLeakTest {
         }
     }
 
+    @ExtendWith(MockitoExtension.class)
+    @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+    static class OuterPerClassSpyWithNestedPerMethodCase {
+        static WeakReference<ConcreteAcceptor> outerSpyRef;
+        static WeakReference<ConcreteAcceptor> firstInnerMockRef;
+
+        @Spy private ConcreteAcceptor outerSpy = new ConcreteAcceptor();
+
+        @Nested
+        @TestInstance(TestInstance.Lifecycle.PER_METHOD)
+        @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+        class InnerPerMethod {
+            @Mock private ConcreteAcceptor innerMock;
+
+            @Test
+            @Order(1)
+            void first_inner_test() {
+                outerSpyRef = new WeakReference<>(outerSpy);
+                firstInnerMockRef = new WeakReference<>(innerMock);
+                outerSpy.accept(outerSpy, new byte[1024]);
+                innerMock.accept(innerMock, new byte[1024]);
+                verify(outerSpy).accept(eq(outerSpy), any());
+                verify(innerMock).accept(eq(innerMock), any());
+            }
+
+            @Test
+            @Order(2)
+            void second_inner_test() throws InterruptedException {
+                // Inner PER_METHOD mock must be cleared on inner teardown while outer PER_CLASS
+                // instance is still active.
+                assertGarbageCollected(
+                        firstInnerMockRef, "first inner PER_METHOD mock before outer teardown");
+                outerSpy.accept(outerSpy, new byte[1024]);
+                innerMock.accept(innerMock, new byte[1024]);
+                verify(outerSpy).accept(eq(outerSpy), any());
+                verify(innerMock).accept(eq(innerMock), any());
+            }
+        }
+    }
+
+    @ExtendWith(MockitoExtension.class)
+    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    static class PerMethodConstructorMockCase {
+        static WeakReference<ConcreteAcceptor> firstConstructorMockRef;
+        static WeakReference<ConcreteAcceptor> secondConstructorMockRef;
+
+        private final ConcreteAcceptor constructorMock;
+
+        PerMethodConstructorMockCase(@Mock ConcreteAcceptor constructorMock) {
+            this.constructorMock = constructorMock;
+        }
+
+        @Test
+        @Order(1)
+        void first_test() {
+            firstConstructorMockRef = new WeakReference<>(constructorMock);
+            constructorMock.accept(constructorMock, new byte[1024]);
+            verify(constructorMock).accept(eq(constructorMock), any());
+        }
+
+        @Test
+        @Order(2)
+        void second_test() throws InterruptedException {
+            // PER_METHOD constructor mock must be cleared on method instance teardown, not
+            // retained in the class store.
+            assertGarbageCollected(
+                    firstConstructorMockRef,
+                    "first PER_METHOD constructor @Mock before class destroy");
+            secondConstructorMockRef = new WeakReference<>(constructorMock);
+            constructorMock.accept(constructorMock, new byte[1024]);
+            verify(constructorMock).accept(eq(constructorMock), any());
+        }
+    }
+
+    @ExtendWith(MockitoExtension.class)
+    @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    static class PerClassInjectMocksFinalFieldCase {
+        static WeakReference<ConcreteAcceptor> injectedMockRef;
+
+        @Mock private ConcreteAcceptor dependency;
+
+        @InjectMocks private FinalDependencyService service;
+
+        @Test
+        @Order(1)
+        void first_test() {
+            injectedMockRef = new WeakReference<>(service.dependency);
+            when(service.dependency.ping()).thenReturn("first");
+            assertThat(service.call()).isEqualTo("first");
+            service.dependency.accept(service.dependency, new byte[1024]);
+        }
+
+        @Test
+        @Order(2)
+        void second_test() {
+            // Retained @InjectMocks holds a final reference to the mock created in first_test;
+            // it must remain usable across PER_CLASS tests until preDestroyTestInstance.
+            when(service.dependency.ping()).thenReturn("second");
+            assertThat(service.call()).isEqualTo("second");
+            service.dependency.accept(service.dependency, new byte[1024]);
+        }
+    }
+
+    @ExtendWith(InspectMethodParamMockInAfterEachExtension.class)
+    @ExtendWith(MockitoExtension.class)
+    static class OuterAfterEachWithMethodParamMockCase {
+        static boolean outerAfterEachSawLiveParamMock;
+        static WeakReference<ConcreteAcceptor> capturedRef;
+
+        ConcreteAcceptor savedParamMock;
+
+        @Test
+        void test_with_method_param_mock_and_outer_after_each(@Mock ConcreteAcceptor paramMock) {
+            savedParamMock = paramMock;
+            capturedRef = new WeakReference<>(paramMock);
+            paramMock.accept(paramMock, new byte[1024]);
+            verify(paramMock).accept(eq(paramMock), any());
+        }
+    }
+
+    static class InspectMethodParamMockInAfterEachExtension implements AfterEachCallback {
+        @Override
+        public void afterEach(ExtensionContext context) {
+            OuterAfterEachWithMethodParamMockCase testInstance =
+                    (OuterAfterEachWithMethodParamMockCase) context.getRequiredTestInstance();
+            testInstance.savedParamMock.ping();
+            OuterAfterEachWithMethodParamMockCase.outerAfterEachSawLiveParamMock = true;
+        }
+    }
+
     private static void assertAllTestsPass(Class<?> testClass) {
         LauncherDiscoveryRequest request =
                 LauncherDiscoveryRequestBuilder.request().selectors(selectClass(testClass)).build();
@@ -422,6 +604,18 @@ class MockitoExtensionMemoryLeakTest {
     static class StaticHolder {
         static String value() {
             return "real";
+        }
+    }
+
+    static class FinalDependencyService {
+        final ConcreteAcceptor dependency;
+
+        FinalDependencyService(ConcreteAcceptor dependency) {
+            this.dependency = dependency;
+        }
+
+        String call() {
+            return dependency.ping();
         }
     }
 }

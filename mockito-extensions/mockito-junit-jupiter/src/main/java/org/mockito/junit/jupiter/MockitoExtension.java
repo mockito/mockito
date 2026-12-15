@@ -10,12 +10,14 @@ import static org.junit.platform.commons.support.AnnotationSupport.findAnnotatio
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
 import org.junit.jupiter.api.extension.AfterEachCallback;
 import org.junit.jupiter.api.extension.BeforeEachCallback;
@@ -28,7 +30,6 @@ import org.junit.jupiter.api.extension.TestInstancePreDestroyCallback;
 import org.mockito.Mockito;
 import org.mockito.MockitoSession;
 import org.mockito.ScopedMock;
-import org.mockito.Spy;
 import org.mockito.internal.configuration.plugins.Plugins;
 import org.mockito.internal.session.MockitoSessionLoggerAdapter;
 import org.mockito.internal.util.MockUtil;
@@ -137,7 +138,6 @@ public class MockitoExtension
     private static final String SESSION = "session",
             MOCKS = "mocks",
             INSTANCE_MOCKS = "instanceMocks",
-            REINIT_MOCKS = "reinitMocks",
             PARAMETER_MOCKS = "parameterMocks";
 
     private final Strictness strictness;
@@ -228,7 +228,7 @@ public class MockitoExtension
                                 session.finishMocking(
                                         context.getExecutionException().orElse(null)));
 
-        Optional.ofNullable(store.remove(PARAMETER_MOCKS, List.class))
+        Optional.ofNullable(store.remove(scopedKey(context, PARAMETER_MOCKS), Collection.class))
                 .ifPresent(MockitoExtension::clearInlineMocks);
     }
 
@@ -243,14 +243,14 @@ public class MockitoExtension
     public void preDestroyTestInstance(ExtensionContext context) {
         ExtensionContext.Store store = context.getStore(MOCKITO);
 
-        Optional.ofNullable(store.remove(INSTANCE_MOCKS, List.class))
+        Optional.ofNullable(store.remove(scopedKey(context, INSTANCE_MOCKS), Collection.class))
                 .ifPresent(MockitoExtension::clearInlineMocks);
+    }
 
-        Optional.ofNullable(store.remove(REINIT_MOCKS, List.class))
-                .ifPresent(MockitoExtension::clearInlineMocks);
-
-        Optional.ofNullable(store.remove(PARAMETER_MOCKS, List.class))
-                .ifPresent(MockitoExtension::clearInlineMocks);
+    @Override
+    public ExtensionContextScope getTestInstantiationExtensionContextScope(
+            ExtensionContext rootContext) {
+        return ExtensionContextScope.TEST_METHOD;
     }
 
     @Override
@@ -267,94 +267,66 @@ public class MockitoExtension
         if (resolvedParameter instanceof ScopedMock) {
             context.getStore(MOCKITO).get(MOCKS, Set.class).add(resolvedParameter);
         } else if (MockUtil.isMock(resolvedParameter)) {
-            String key =
+            boolean clearOnInstanceDestroy =
                     parameterContext.getDeclaringExecutable() instanceof Constructor
-                            ? INSTANCE_MOCKS
-                            : PARAMETER_MOCKS;
-            getOrCreateMockList(context, key).add(resolvedParameter);
+                            || context.getTestInstance()
+                                    .map(
+                                            instance ->
+                                                    findOwningContext(context, instance) == context)
+                                    .orElse(true);
+            String key = clearOnInstanceDestroy ? INSTANCE_MOCKS : PARAMETER_MOCKS;
+            getOrCreateMocks(context, key).add(resolvedParameter);
         }
         return resolvedParameter;
     }
 
-    @SuppressWarnings("unchecked")
     private static void trackCreatedMocks(
             ExtensionContext context, List<Object> testInstances, List<Object> createdMocks) {
-        List<Object> perClassInstances = null;
-        List<ExtensionContext> perClassOwners = null;
-        for (Object testInstance : testInstances) {
-            ExtensionContext owner = findOwningContext(context, testInstance);
-            if (owner != context) {
-                if (perClassInstances == null) {
-                    perClassInstances = new ArrayList<>();
-                    perClassOwners = new ArrayList<>();
-                }
-                perClassInstances.add(testInstance);
-                perClassOwners.add(owner);
-            }
-        }
-
-        if (perClassInstances == null) {
-            if (!createdMocks.isEmpty()) {
-                getOrCreateMockList(context, INSTANCE_MOCKS).addAll(createdMocks);
-            }
-            return;
-        }
-
-        // For PER_CLASS test instances, @Mock fields were just overwritten with fresh mocks while
-        // @Spy fields were reset in place. Clear previously created mocks that are no longer held
-        // by any @Spy field on their owning PER_CLASS instance.
-        for (int i = 0; i < perClassInstances.size(); i++) {
-            Object instance = perClassInstances.get(i);
-            ExtensionContext owner = perClassOwners.get(i);
-            List<Object> previousMocks = owner.getStore(MOCKITO).remove(REINIT_MOCKS, List.class);
-            if (previousMocks != null && !previousMocks.isEmpty()) {
-                Set<Object> liveSpies = collectFieldValues(instance, true);
-                for (Object previousMock : previousMocks) {
-                    if (liveSpies.contains(previousMock)) {
-                        getOrCreateMockList(owner, INSTANCE_MOCKS).add(previousMock);
-                    } else {
-                        Mockito.framework().clearInlineMock(previousMock);
-                    }
-                }
-            }
-        }
-
         if (createdMocks.isEmpty()) {
             return;
         }
 
-        // Attribute each newly created mock to its owning PER_CLASS context (if stored on a
-        // PER_CLASS instance) or to the current method context otherwise.
-        List<Set<Object>> perClassAllFieldValues = new ArrayList<>(perClassInstances.size());
-        List<Set<Object>> perClassSpyFieldValues = new ArrayList<>(perClassInstances.size());
-        for (Object instance : perClassInstances) {
-            perClassAllFieldValues.add(collectFieldValues(instance, false));
-            perClassSpyFieldValues.add(collectFieldValues(instance, true));
-        }
-
         ExtensionContext innermostOwner =
                 findOwningContext(context, testInstances.get(testInstances.size() - 1));
+
+        List<Object> outerPerClassInstances = null;
+        List<ExtensionContext> outerPerClassOwners = null;
+        for (int i = 0; i < testInstances.size() - 1; i++) {
+            Object testInstance = testInstances.get(i);
+            ExtensionContext owner = findOwningContext(context, testInstance);
+            if (owner != innermostOwner) {
+                if (outerPerClassInstances == null) {
+                    outerPerClassInstances = new ArrayList<>();
+                    outerPerClassOwners = new ArrayList<>();
+                }
+                outerPerClassInstances.add(testInstance);
+                outerPerClassOwners.add(owner);
+            }
+        }
+
+        if (outerPerClassInstances == null) {
+            getOrCreateMocks(innermostOwner, INSTANCE_MOCKS).addAll(createdMocks);
+            return;
+        }
+
+        // Attribute each newly created mock to its owning outer PER_CLASS context (if stored on
+        // that instance) or to the innermost owning context otherwise. For PER_CLASS instances,
+        // all mocks stay alive until preDestroyTestInstance so retained @Spy and @InjectMocks
+        // instances holding final mock references remain usable across test methods.
+        List<Set<Object>> outerFieldValues = new ArrayList<>(outerPerClassInstances.size());
+        for (Object instance : outerPerClassInstances) {
+            outerFieldValues.add(collectFieldValues(instance));
+        }
+
         for (Object mock : createdMocks) {
-            boolean assigned = false;
-            for (int i = 0; i < perClassInstances.size(); i++) {
-                if (perClassSpyFieldValues.get(i).contains(mock)) {
-                    getOrCreateMockList(perClassOwners.get(i), INSTANCE_MOCKS).add(mock);
-                    assigned = true;
-                    break;
-                }
-                if (perClassAllFieldValues.get(i).contains(mock)) {
-                    getOrCreateMockList(perClassOwners.get(i), REINIT_MOCKS).add(mock);
-                    assigned = true;
+            ExtensionContext owner = innermostOwner;
+            for (int i = 0; i < outerPerClassInstances.size(); i++) {
+                if (outerFieldValues.get(i).contains(mock)) {
+                    owner = outerPerClassOwners.get(i);
                     break;
                 }
             }
-            if (!assigned) {
-                if (innermostOwner == context) {
-                    getOrCreateMockList(context, INSTANCE_MOCKS).add(mock);
-                } else {
-                    getOrCreateMockList(innermostOwner, REINIT_MOCKS).add(mock);
-                }
-            }
+            getOrCreateMocks(owner, INSTANCE_MOCKS).add(mock);
         }
     }
 
@@ -371,15 +343,12 @@ public class MockitoExtension
         return owner;
     }
 
-    private static Set<Object> collectFieldValues(Object testInstance, boolean spyOnly) {
+    private static Set<Object> collectFieldValues(Object testInstance) {
         Set<Object> values = Collections.newSetFromMap(new IdentityHashMap<>());
         MemberAccessor accessor = Plugins.getMemberAccessor();
         Class<?> clazz = testInstance.getClass();
         while (clazz != Object.class) {
             for (Field field : clazz.getDeclaredFields()) {
-                if (spyOnly && !field.isAnnotationPresent(Spy.class)) {
-                    continue;
-                }
                 try {
                     Object value = accessor.get(field, testInstance);
                     if (value != null) {
@@ -394,13 +363,20 @@ public class MockitoExtension
         return values;
     }
 
-    @SuppressWarnings("unchecked")
-    private static List<Object> getOrCreateMockList(ExtensionContext context, String key) {
-        return context.getStore(MOCKITO)
-                .getOrComputeIfAbsent(key, k -> new ArrayList<>(), List.class);
+    private static String scopedKey(ExtensionContext context, String key) {
+        return key + ":" + context.getUniqueId();
     }
 
-    private static void clearInlineMocks(List<Object> mocks) {
+    @SuppressWarnings("unchecked")
+    private static Collection<Object> getOrCreateMocks(ExtensionContext context, String key) {
+        return context.getStore(MOCKITO)
+                .getOrComputeIfAbsent(
+                        scopedKey(context, key),
+                        k -> new ConcurrentLinkedQueue<>(),
+                        Collection.class);
+    }
+
+    private static void clearInlineMocks(Collection<Object> mocks) {
         for (Object mock : mocks) {
             Mockito.framework().clearInlineMock(mock);
         }
