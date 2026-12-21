@@ -57,6 +57,7 @@ tasks {
                 # APIs it uses are binary compatible across both. Only the
                 # ceilings are raised; the trailing * keeps the derived imports.
                 Import-Package: \
+                    org.junit.jupiter.api;version="[5.13,7)", \
                     org.junit.jupiter.api.extension;version="[5.13,7)", \
                     org.junit.platform.commons.support;version="[1.13,7)", \
                     *
