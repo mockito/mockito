@@ -164,12 +164,28 @@ public class MockitoExtension implements BeforeEachCallback, AfterEachCallback, 
                         .orElse(strictness);
 
         List<InjectionTarget> targets = prepareInjectionTargets(context);
-        MockitoSession session =
-                Mockito.mockitoSession()
-                        .initMocks(testInstances.toArray())
-                        .strictness(actualStrictness)
-                        .logger(new MockitoSessionLoggerAdapter(Plugins.getMockitoLogger()))
-                        .startMocking();
+        MockitoSession session;
+        try {
+            targets.forEach(InjectionTarget::clear);
+            session =
+                    Mockito.mockitoSession()
+                            .initMocks(testInstances.toArray())
+                            .strictness(actualStrictness)
+                            .logger(new MockitoSessionLoggerAdapter(Plugins.getMockitoLogger()))
+                            .startMocking();
+        } catch (RuntimeException | Error failure) {
+            // A nested fixture can fail after the enclosing instance was already initialized.
+            for (InjectionTarget target : targets) {
+                try {
+                    target.write(target.injected);
+                } catch (RuntimeException | Error restorationFailure) {
+                    if (restorationFailure != failure) {
+                        failure.addSuppressed(restorationFailure);
+                    }
+                }
+            }
+            throw failure;
+        }
 
         context.getStore(MOCKITO).put(MOCKS, new HashSet<>());
         context.getStore(MOCKITO).put(SESSION, session);
@@ -191,13 +207,15 @@ public class MockitoExtension implements BeforeEachCallback, AfterEachCallback, 
                 if (Modifier.isStatic(field.getModifiers())) {
                     continue;
                 }
-                InjectionTarget target = store.remove(field, InjectionTarget.class);
-                if (target == null) {
+                InjectionTarget target = store.get(field, InjectionTarget.class);
+                if (target == null || target.instance != instance) {
                     target = new InjectionTarget(instance, field);
                 }
-                if (target.prepare()) {
+                if (target.isManaged()) {
                     targets.add(target);
                     store.put(field, target);
+                } else {
+                    store.remove(field);
                 }
             }
         }
@@ -214,20 +232,26 @@ public class MockitoExtension implements BeforeEachCallback, AfterEachCallback, 
             this.field = field;
         }
 
-        boolean prepare() {
+        boolean isManaged() {
             Object current = read();
-            if (current == null) {
-                return true;
-            }
-            if (current != injected) {
+            if (current != null && current != injected) {
                 return false; // The user supplied or replaced the target.
             }
-            // Let Mockito run constructor injection again with this session's mocks.
+            injected = current;
+            return true;
+        }
+
+        void clear() {
+            if (injected != null) {
+                write(null);
+            }
+        }
+
+        void write(Object value) {
             try {
-                Plugins.getMemberAccessor().set(field, instance, null);
-                return true;
+                Plugins.getMemberAccessor().set(field, instance, value);
             } catch (IllegalAccessException e) {
-                throw new MockitoException("Cannot clear injection target " + field, e);
+                throw new MockitoException("Cannot set injection target " + field, e);
             }
         }
 
