@@ -110,7 +110,19 @@ public class GenericsMockitoAnnotationsTest extends TestBase {
 
     static class OptionalModel {}
 
+    @Test
+    public void should_match_the_argument_when_collection_is_a_secondary_bound() {
+        LinkedList<Integer> result =
+                testCollectionSourceProvider.getIntersection(new LinkedList<Integer>());
+
+        assertTrue(result.isEmpty());
+    }
+
     static class TestCollectionSourceProvider {
+        <E, T extends Iterable<E> & Collection<E>> T getIntersection(T collection) {
+            return collection;
+        }
+
         <T extends Collection<E>, E> T getCollection(T collection) {
             return collection;
         }

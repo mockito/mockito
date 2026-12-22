@@ -8,7 +8,9 @@ import static org.mockito.internal.util.ObjectMethodsGuru.isCompareToMethod;
 import static org.mockito.internal.util.ObjectMethodsGuru.isToStringMethod;
 
 import java.io.Serializable;
+import java.lang.reflect.MalformedParameterizedTypeException;
 import java.lang.reflect.Method;
+import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
 import java.time.Duration;
@@ -116,8 +118,8 @@ public class ReturnsEmptyValues implements Answer<Object>, Serializable {
 
         Method method = invocation.getMethod();
         Class<?> returnType = method.getReturnType();
-        if (Collection.class.isAssignableFrom(returnType)) {
-            Object empty = emptyCollectionForArgument(invocation);
+        if (method.getParameterCount() > 0 && !returnType.isPrimitive()) {
+            Object empty = emptyCollectionForArgument(method, invocation.getRawArguments());
             if (empty != null) {
                 return empty;
             }
@@ -125,24 +127,35 @@ public class ReturnsEmptyValues implements Answer<Object>, Serializable {
         return returnValueFor(returnType);
     }
 
+    private static boolean hasCollectionArgument(Object[] arguments) {
+        for (Object argument : arguments) {
+            if (argument instanceof Collection<?>) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // For <T extends Collection<?>> T copy(T input), a default for the erased bound
     // can fail the caller's cast. Only use an argument type when all candidates agree.
-    private Object emptyCollectionForArgument(InvocationOnMock invocation) {
-        Method method = invocation.getMethod();
+    private Object emptyCollectionForArgument(Method method, Object[] arguments) {
+        if (!hasCollectionArgument(arguments)) {
+            return null;
+        }
         Type variable;
         Type[] parameters;
         try {
             variable = method.getGenericReturnType();
             if (!(variable instanceof TypeVariable<?>)
-                    || !method.equals(((TypeVariable<?>) variable).getGenericDeclaration())) {
+                    || !method.equals(((TypeVariable<?>) variable).getGenericDeclaration())
+                    || !hasCollectionBound(method, (TypeVariable<?>) variable)) {
                 return null;
             }
             parameters = method.getGenericParameterTypes();
-        } catch (TypeNotPresentException ignored) {
-            // A type referenced only in the generic signature may be absent at runtime.
+        } catch (TypeNotPresentException | MalformedParameterizedTypeException ignored) {
+            // A generic dependency may be missing or have changed its type parameters.
             return null;
         }
-        Object[] arguments = invocation.getRawArguments();
         Class<?> candidate = null;
         for (int i = 0; i < parameters.length; i++) {
             if (!variable.equals(parameters[i]) || arguments[i] == null) {
@@ -155,6 +168,23 @@ public class ReturnsEmptyValues implements Answer<Object>, Serializable {
             candidate = actual;
         }
         return candidate == null ? null : returnValueFor(candidate);
+    }
+
+    // In <T extends Iterable<E> & Collection<E>>, erasure only exposes Iterable.
+    private static boolean hasCollectionBound(Method method, TypeVariable<?> variable) {
+        if (Collection.class.isAssignableFrom(method.getReturnType())) {
+            return true;
+        }
+        for (Type bound : variable.getBounds()) {
+            Type raw =
+                    bound instanceof ParameterizedType
+                            ? ((ParameterizedType) bound).getRawType()
+                            : bound;
+            if (raw instanceof Class<?> && Collection.class.isAssignableFrom((Class<?>) raw)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     Object returnValueFor(Class<?> type) {

@@ -15,6 +15,7 @@ import static org.junit.Assume.assumeThat;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockitoutil.ClassLoaders.excludingClassLoader;
+import static org.mockitoutil.ClassLoaders.inMemoryClassLoader;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -36,6 +37,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Future;
 
+import net.bytebuddy.ByteBuddy;
+import net.bytebuddy.dynamic.ClassFileLocator;
 import org.junit.Test;
 import org.mockito.internal.invocation.InvocationBuilder;
 import org.mockito.invocation.Invocation;
@@ -172,7 +175,49 @@ public class ReturnsEmptyValuesTest extends TestBase {
         assertEquals(LinkedList.class, values.answer(invocation).getClass());
     }
 
+    @Test
+    public void should_use_the_erased_default_when_a_generic_dependency_is_no_longer_generic()
+            throws Exception {
+        byte[] nonGenericBox =
+                new ByteBuddy().subclass(Object.class).name(Box.class.getName()).make().getBytes();
+        Class<?> source =
+                inMemoryClassLoader()
+                        .withParent(null)
+                        .withClassDefinition(Box.class.getName(), nonGenericBox)
+                        .withClassDefinition(
+                                GenericCollections.class.getName(),
+                                ClassFileLocator.ForClassLoader.read(GenericCollections.class))
+                        .build()
+                        .loadClass(GenericCollections.class.getName());
+        Invocation invocation =
+                new InvocationBuilder()
+                        .method(source.getMethod("boxes", Collection.class, List.class))
+                        .args(new ArrayList<>(), List.of())
+                        .toInvocation();
+
+        assertEquals(LinkedList.class, values.answer(invocation).getClass());
+    }
+
+    @Test
+    public void should_not_infer_a_collection_default_without_a_collection_bound() {
+        GenericCollections source = mock(GenericCollections.class, values);
+
+        Iterable<?> result = source.iterable(new LinkedList<>());
+
+        assertNull(source.identity(new ArrayList<>()));
+        assertNull(source.identity(5));
+        assertEquals(ArrayList.class, result.getClass());
+    }
+
+    static class Box<T> {}
+
     interface GenericCollections {
+        <T extends Collection<?>> T boxes(T input, List<Box<String>> options);
+
+        <T> T identity(T value);
+
+        <T extends Iterable<?>> T iterable(T value);
+
         <T extends Collection<?>> T copy(T input, List<CustomList> options);
 
         <T extends Collection<E>, E> T getCollection(T collection);
