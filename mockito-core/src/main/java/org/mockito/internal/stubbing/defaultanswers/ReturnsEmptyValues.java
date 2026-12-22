@@ -8,6 +8,11 @@ import static org.mockito.internal.util.ObjectMethodsGuru.isCompareToMethod;
 import static org.mockito.internal.util.ObjectMethodsGuru.isToStringMethod;
 
 import java.io.Serializable;
+import java.lang.reflect.MalformedParameterizedTypeException;
+import java.lang.reflect.Method;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
+import java.lang.reflect.TypeVariable;
 import java.time.Duration;
 import java.time.Period;
 import java.util.ArrayList;
@@ -54,6 +59,11 @@ import org.mockito.stubbing.Answer;
  * </li>
  * <li>
  * Returns empty collection for collection-returning methods (works for most commonly used collection types)
+ * </li>
+ * <li>
+ * For a collection type variable shared by a method's return type and a parameter,
+ * returns a fresh empty collection of the matching argument type when supported.
+ * Otherwise retains the default for the declared return type.
  * </li>
  * <li>
  * Returns empty sequenced collections for Java 21+ SequencedCollection, SequencedSet, and SequencedMap interfaces
@@ -106,8 +116,85 @@ public class ReturnsEmptyValues implements Answer<Object>, Serializable {
             return invocation.getMock() == invocation.getArgument(0) ? 0 : 1;
         }
 
-        Class<?> returnType = invocation.getMethod().getReturnType();
+        Method method = invocation.getMethod();
+        Class<?> returnType = method.getReturnType();
+        if (method.getParameterCount() > 0 && !returnType.isPrimitive()) {
+            Object empty = emptyCollectionForArgument(method, invocation.getRawArguments());
+            if (empty != null) {
+                return empty;
+            }
+        }
         return returnValueFor(returnType);
+    }
+
+    private static boolean hasCollectionArgument(Object[] arguments) {
+        for (Object argument : arguments) {
+            if (argument instanceof Collection<?>) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // For <T extends Collection<?>> T copy(T input), a default for the erased bound
+    // can fail the caller's cast. Only use an argument type when all candidates agree.
+    private Object emptyCollectionForArgument(Method method, Object[] arguments) {
+        if (!hasCollectionArgument(arguments)) {
+            return null;
+        }
+        Type variable;
+        Type[] parameters;
+        try {
+            variable = method.getGenericReturnType();
+            if (!(variable instanceof TypeVariable<?>)
+                    || !method.equals(((TypeVariable<?>) variable).getGenericDeclaration())
+                    || !hasCollectionBound(method, (TypeVariable<?>) variable)) {
+                return null;
+            }
+            parameters = method.getGenericParameterTypes();
+        } catch (TypeNotPresentException | MalformedParameterizedTypeException ignored) {
+            // A generic dependency may be missing or have changed its type parameters.
+            return null;
+        }
+        Class<?> candidate = null;
+        for (int i = 0; i < parameters.length; i++) {
+            if (!variable.equals(parameters[i]) || arguments[i] == null) {
+                continue;
+            }
+            Class<?> actual = arguments[i].getClass();
+            if (candidate != null && candidate != actual) {
+                return null;
+            }
+            candidate = actual;
+        }
+        return candidate == null ? null : returnValueFor(candidate);
+    }
+
+    // In <T extends Iterable<E> & Collection<E>>, erasure only exposes Iterable.
+    private static boolean hasCollectionBound(Method method, TypeVariable<?> variable) {
+        return Collection.class.isAssignableFrom(method.getReturnType())
+                || hasCollectionBound(variable, new HashSet<>());
+    }
+
+    private static boolean hasCollectionBound(
+            TypeVariable<?> variable, Set<TypeVariable<?>> visited) {
+        if (!visited.add(variable)) {
+            return false;
+        }
+        for (Type bound : variable.getBounds()) {
+            if (bound instanceof TypeVariable<?>
+                    && hasCollectionBound((TypeVariable<?>) bound, visited)) {
+                return true;
+            }
+            Type raw =
+                    bound instanceof ParameterizedType
+                            ? ((ParameterizedType) bound).getRawType()
+                            : bound;
+            if (raw instanceof Class<?> && Collection.class.isAssignableFrom((Class<?>) raw)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     Object returnValueFor(Class<?> type) {
