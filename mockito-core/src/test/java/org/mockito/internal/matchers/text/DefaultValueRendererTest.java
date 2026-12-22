@@ -64,6 +64,21 @@ public class DefaultValueRendererTest {
     }
 
     @Test
+    public void prints_array_fields_element_by_element() {
+        assertThat(print(new WithArrays(new byte[] {1, 2}, new String[] {"a", "b"})))
+                .isEqualTo("WithArrays[bytes=[(byte) 0x01, (byte) 0x02], names=[a, b]]");
+    }
+
+    @Test
+    public void prints_an_array_field_that_holds_itself_without_recursing() {
+        Object[] loop = new Object[1];
+        loop[0] = loop;
+
+        assertThat(print(new WithArrays(new byte[0], loop)))
+                .isEqualTo("WithArrays[bytes=[], names=[[...]]]");
+    }
+
+    @Test
     public void truncates_long_field_values_when_printing_reflectively() {
         String longValue = "x".repeat(200);
 
@@ -78,6 +93,16 @@ public class DefaultValueRendererTest {
         assertThat(print('\t')).isEqualTo("'\\t'");
         assertThat(print('\r')).isEqualTo("'\\r'");
         assertThat(print('"')).isEqualTo("'\\\"'");
+    }
+
+    static class WithArrays {
+        private final byte[] bytes;
+        private final Object[] names;
+
+        WithArrays(byte[] bytes, Object[] names) {
+            this.bytes = bytes;
+            this.names = names;
+        }
     }
 
     static class ToString {

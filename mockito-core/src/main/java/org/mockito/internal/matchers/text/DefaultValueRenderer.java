@@ -199,10 +199,33 @@ public class DefaultValueRenderer implements ValueRenderer {
 
     private static String fieldValue(MemberAccessor accessor, Field field, Object target) {
         try {
-            return truncate(String.valueOf(accessor.get(field, target)));
+            return truncate(printFieldValue(accessor.get(field, target)));
         } catch (RuntimeException | IllegalAccessException fieldNotReadable) {
             return "<unavailable>";
         }
+    }
+
+    /**
+     * An array's own {@code toString()} is its type and identity hash, which tells a reader nothing
+     * about the values being compared, so an array field is printed element by element, the way an
+     * array argument is printed at the top level of a message.
+     *
+     * <p>A field of any other type keeps its own {@code toString()}, so that printing one object
+     * never walks a graph of them.
+     */
+    private static String printFieldValue(Object value) {
+        if (value instanceof Object[]) {
+            // An array of references can hold itself, directly or further down. deepToString ends
+            // such a loop with "[...]", and prints each element with its own toString(), which is
+            // the same single step away from the printed object that a field of its own takes.
+            return Arrays.deepToString((Object[]) value);
+        }
+        if (value != null && value.getClass().isArray()) {
+            // The elements of a primitive array cannot hold anything, so they are printed in full,
+            // which gives a byte array the same hex form as a byte argument.
+            return INSTANCE.print(value);
+        }
+        return String.valueOf(value);
     }
 
     private static String truncate(String text) {
