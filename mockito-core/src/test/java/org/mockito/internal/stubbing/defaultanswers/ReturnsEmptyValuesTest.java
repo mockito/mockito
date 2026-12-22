@@ -5,17 +5,39 @@
 package org.mockito.internal.stubbing.defaultanswers;
 
 import static org.hamcrest.Matchers.is;
-import static org.junit.Assert.*;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeThat;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockitoutil.ClassLoaders.excludingClassLoader;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.SortedSet;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Future;
 
 import org.junit.Test;
+import org.mockito.internal.invocation.InvocationBuilder;
 import org.mockito.invocation.Invocation;
 import org.mockitoutil.TestBase;
 
@@ -45,6 +67,130 @@ public class ReturnsEmptyValuesTest extends TestBase {
 
         assertNull(values.returnValueFor(String.class));
     }
+
+    @Test
+    public void should_return_empty_collections_matching_known_argument_types() {
+        GenericCollections source = mock(GenericCollections.class, values);
+        LinkedList<Integer> list = source.getCollection(new LinkedList<>());
+        HashSet<Integer> set = source.getCollection(new HashSet<>());
+
+        assertTrue(list.isEmpty());
+        assertTrue(set.isEmpty());
+    }
+
+    @Test
+    public void should_preserve_the_default_for_unknown_implementations() {
+        GenericCollections source = mock(GenericCollections.class, values);
+        List<Integer> custom = source.getCollection(new CustomList());
+        List<Integer> immutable = source.getCollection(List.of(1));
+        List<Integer> fixed = source.getCollection(Arrays.asList(1, 2));
+
+        assertTrue(custom.isEmpty());
+        assertTrue(immutable.isEmpty());
+        assertTrue(fixed.isEmpty());
+    }
+
+    @Test
+    public void should_preserve_the_default_for_null() {
+        GenericCollections source = mock(GenericCollections.class, values);
+        List<Integer> result = source.getCollection(null);
+
+        assertTrue(result.isEmpty());
+    }
+
+    @Test
+    public void should_use_the_shared_type_of_multiple_arguments() {
+        GenericCollections source = mock(GenericCollections.class, values);
+        ArrayList<Integer> first = new ArrayList<>();
+        ArrayList<Integer> second = new ArrayList<>();
+
+        assertTrue(source.choose(first, second).isEmpty());
+        assertTrue(source.choose(null, second).isEmpty());
+        assertTrue(source.choose(first, null).isEmpty());
+    }
+
+    @Test
+    public void should_use_the_erased_default_for_conflicting_or_missing_argument_types() {
+        GenericCollections source = mock(GenericCollections.class, values);
+        List<Integer> a = new ArrayList<>();
+        List<Integer> b = new LinkedList<>();
+
+        assertEquals(LinkedList.class, source.choose(a, b).getClass());
+        assertEquals(LinkedList.class, source.choose(b, a).getClass());
+        assertEquals(LinkedList.class, source.choose(null, null).getClass());
+    }
+
+    @Test
+    public void should_only_consider_the_return_type_variable() {
+        GenericCollections source = mock(GenericCollections.class, values);
+        HashSet<Integer> result = source.second(new ArrayList<>(), new HashSet<>());
+
+        assertTrue(result.isEmpty());
+    }
+
+    @Test
+    public void should_keep_the_existing_default_without_a_matching_parameter() {
+        GenericCollections source = mock(GenericCollections.class, values);
+        Collection<Integer> result = source.unrelated(new HashSet<>());
+
+        assertEquals(LinkedList.class, result.getClass());
+        assertTrue(result.isEmpty());
+    }
+
+    @Test
+    public void should_still_return_fresh_empty_collections_for_parameterized_return_types() {
+        GenericCollections source = mock(GenericCollections.class, values);
+        Collection<Integer> first = source.elements();
+
+        assertTrue(first.isEmpty());
+        assertNotSame(first, source.elements());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void should_preserve_the_default_for_a_class_type_variable() {
+        CollectionSource<Collection<Integer>> source = mock(CollectionSource.class, values);
+
+        assertEquals(LinkedList.class, source.pick(new ArrayList<>()).getClass());
+    }
+
+    @Test
+    public void should_use_the_erased_default_when_a_generic_parameter_type_is_missing()
+            throws Exception {
+        Class<?> source =
+                excludingClassLoader()
+                        .withCodeSourceUrlOf(GenericCollections.class)
+                        .without(CustomList.class.getName())
+                        .build()
+                        .loadClass(GenericCollections.class.getName());
+        Invocation invocation =
+                new InvocationBuilder()
+                        .method(source.getMethod("copy", Collection.class, List.class))
+                        .args(new ArrayList<>(), List.of())
+                        .toInvocation();
+
+        assertEquals(LinkedList.class, values.answer(invocation).getClass());
+    }
+
+    interface GenericCollections {
+        <T extends Collection<?>> T copy(T input, List<CustomList> options);
+
+        <T extends Collection<E>, E> T getCollection(T collection);
+
+        <T extends Collection<?>> T choose(T first, T second);
+
+        <S extends Collection<?>, T extends Collection<?>> T second(S first, T second);
+
+        <T extends Collection<?>> T unrelated(Collection<?> other);
+
+        <E> Collection<E> elements();
+    }
+
+    interface CollectionSource<T extends Collection<?>> {
+        T pick(T value);
+    }
+
+    static class CustomList extends ArrayList<Integer> {}
 
     @Test
     public void should_return_empty_iterable() throws Exception {

@@ -8,6 +8,9 @@ import static org.mockito.internal.util.ObjectMethodsGuru.isCompareToMethod;
 import static org.mockito.internal.util.ObjectMethodsGuru.isToStringMethod;
 
 import java.io.Serializable;
+import java.lang.reflect.Method;
+import java.lang.reflect.Type;
+import java.lang.reflect.TypeVariable;
 import java.time.Duration;
 import java.time.Period;
 import java.util.ArrayList;
@@ -54,6 +57,11 @@ import org.mockito.stubbing.Answer;
  * </li>
  * <li>
  * Returns empty collection for collection-returning methods (works for most commonly used collection types)
+ * </li>
+ * <li>
+ * For a collection type variable shared by a method's return type and a parameter,
+ * returns a fresh empty collection of the matching argument type when supported.
+ * Otherwise retains the default for the declared return type.
  * </li>
  * <li>
  * Returns empty sequenced collections for Java 21+ SequencedCollection, SequencedSet, and SequencedMap interfaces
@@ -106,8 +114,47 @@ public class ReturnsEmptyValues implements Answer<Object>, Serializable {
             return invocation.getMock() == invocation.getArgument(0) ? 0 : 1;
         }
 
-        Class<?> returnType = invocation.getMethod().getReturnType();
+        Method method = invocation.getMethod();
+        Class<?> returnType = method.getReturnType();
+        if (Collection.class.isAssignableFrom(returnType)) {
+            Object empty = emptyCollectionForArgument(invocation);
+            if (empty != null) {
+                return empty;
+            }
+        }
         return returnValueFor(returnType);
+    }
+
+    // For <T extends Collection<?>> T copy(T input), a default for the erased bound
+    // can fail the caller's cast. Only use an argument type when all candidates agree.
+    private Object emptyCollectionForArgument(InvocationOnMock invocation) {
+        Method method = invocation.getMethod();
+        Type variable;
+        Type[] parameters;
+        try {
+            variable = method.getGenericReturnType();
+            if (!(variable instanceof TypeVariable<?>)
+                    || !method.equals(((TypeVariable<?>) variable).getGenericDeclaration())) {
+                return null;
+            }
+            parameters = method.getGenericParameterTypes();
+        } catch (TypeNotPresentException ignored) {
+            // A type referenced only in the generic signature may be absent at runtime.
+            return null;
+        }
+        Object[] arguments = invocation.getRawArguments();
+        Class<?> candidate = null;
+        for (int i = 0; i < parameters.length; i++) {
+            if (!variable.equals(parameters[i]) || arguments[i] == null) {
+                continue;
+            }
+            Class<?> actual = arguments[i].getClass();
+            if (candidate != null && candidate != actual) {
+                return null;
+            }
+            candidate = actual;
+        }
+        return candidate == null ? null : returnValueFor(candidate);
     }
 
     Object returnValueFor(Class<?> type) {
