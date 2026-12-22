@@ -172,10 +172,20 @@ public class ReturnsEmptyValues implements Answer<Object>, Serializable {
 
     // In <T extends Iterable<E> & Collection<E>>, erasure only exposes Iterable.
     private static boolean hasCollectionBound(Method method, TypeVariable<?> variable) {
-        if (Collection.class.isAssignableFrom(method.getReturnType())) {
-            return true;
+        return Collection.class.isAssignableFrom(method.getReturnType())
+                || hasCollectionBound(variable, new HashSet<>());
+    }
+
+    private static boolean hasCollectionBound(
+            TypeVariable<?> variable, Set<TypeVariable<?>> visited) {
+        if (!visited.add(variable)) {
+            return false;
         }
         for (Type bound : variable.getBounds()) {
+            if (bound instanceof TypeVariable<?>
+                    && hasCollectionBound((TypeVariable<?>) bound, visited)) {
+                return true;
+            }
             Type raw =
                     bound instanceof ParameterizedType
                             ? ((ParameterizedType) bound).getRawType()

@@ -118,7 +118,20 @@ public class GenericsMockitoAnnotationsTest extends TestBase {
         assertTrue(result.isEmpty());
     }
 
+    @Test
+    public void should_match_the_argument_when_collection_is_an_indirect_bound() {
+        LinkedList<Integer> result =
+                testCollectionSourceProvider.getIndirectIntersection(new LinkedList<Integer>());
+
+        assertTrue(result.isEmpty());
+    }
+
     static class TestCollectionSourceProvider {
+        <E, U extends Iterable<E> & Collection<E>, T extends U> T getIndirectIntersection(
+                T collection) {
+            return collection;
+        }
+
         <E, T extends Iterable<E> & Collection<E>> T getIntersection(T collection) {
             return collection;
         }

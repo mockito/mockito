@@ -209,6 +209,17 @@ public class ReturnsEmptyValuesTest extends TestBase {
         assertEquals(ArrayList.class, result.getClass());
     }
 
+    @Test
+    public void should_follow_type_variable_chains_without_treating_iterable_as_collection() {
+        GenericCollections source = mock(GenericCollections.class, values);
+
+        Iterable<?> collection = source.indirectCollection(new LinkedList<>());
+        Iterable<?> iterable = source.indirectIterable(new LinkedList<>());
+
+        assertEquals(LinkedList.class, collection.getClass());
+        assertEquals(ArrayList.class, iterable.getClass());
+    }
+
     static class Box<T> {}
 
     interface GenericCollections {
@@ -217,6 +228,11 @@ public class ReturnsEmptyValuesTest extends TestBase {
         <T> T identity(T value);
 
         <T extends Iterable<?>> T iterable(T value);
+
+        <E, U extends Iterable<E> & Collection<E>, V extends U, T extends V> T indirectCollection(
+                T value);
+
+        <U extends Iterable<?>, T extends U> T indirectIterable(T value);
 
         <T extends Collection<?>> T copy(T input, List<CustomList> options);
 
