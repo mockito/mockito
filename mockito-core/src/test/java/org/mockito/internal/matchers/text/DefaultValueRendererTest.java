@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
@@ -78,6 +79,16 @@ public class DefaultValueRendererTest {
         when(mock.toString()).thenReturn("stubbed");
 
         assertThat(print(mock)).isEqualTo("stubbed");
+    }
+
+    @Test
+    public void prints_mock_name_when_toString_of_mock_returns_null() {
+        NoToString mock =
+                mock(
+                        NoToString.class,
+                        withSettings().name("someMock").defaultAnswer(invocation -> null));
+
+        assertThat(print(mock)).isEqualTo("someMock");
     }
 
     @Test
