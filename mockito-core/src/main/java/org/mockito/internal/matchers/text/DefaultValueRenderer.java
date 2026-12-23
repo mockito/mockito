@@ -145,7 +145,8 @@ public class DefaultValueRenderer implements ValueRenderer {
      * If 'value' does not declare its own {@code toString()} then {@code Object.toString()} is useless for a
      * human-readable diff, so fields are printed reflectively instead.
      * Mocks are the exception: their {@code toString()} is answered by Mockito with the mock name,
-     * and their fields carry no real state.
+     * and their fields carry no real state. If the mock's {@code toString()} returns null,
+     * the mock name is used.
      *
      * @param value any java object
      * @return String representation of this object (non-nullable)
@@ -155,7 +156,11 @@ public class DefaultValueRenderer implements ValueRenderer {
             if (!declaresOwnToString(value.getClass()) && !isMockWithoutRealMethods(value)) {
                 return reflectiveToString(value);
             }
-            return String.valueOf(value);
+            String description = String.valueOf(value);
+            if (description == null && MockUtil.isMock(value)) {
+                return MockUtil.getMockName(value).toString();
+            }
+            return description;
         } catch (RuntimeException e) {
             return value.getClass().getName() + "@" + Integer.toHexString(value.hashCode());
         }
