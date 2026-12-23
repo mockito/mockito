@@ -16,6 +16,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.mockito.internal.configuration.plugins.Plugins;
+import org.mockito.internal.util.MockUtil;
 import org.mockito.plugins.MemberAccessor;
 import org.mockito.plugins.ValueRenderer;
 
@@ -143,19 +144,30 @@ public class DefaultValueRenderer implements ValueRenderer {
      * If 'value' has its own {@code toString()} method, it's called.
      * If 'value' does not declare its own {@code toString()} then {@code Object.toString()} is useless for a
      * human-readable diff, so fields are printed reflectively instead.
+     * Mocks are the exception: their {@code toString()} is answered by Mockito with the mock name,
+     * and their fields carry no real state. If the mock's {@code toString()} returns null,
+     * the mock name is used.
      *
      * @param value any java object
      * @return String representation of this object (non-nullable)
      */
     private static String descriptionOf(Object value) {
         try {
-            if (!declaresOwnToString(value.getClass())) {
+            if (!declaresOwnToString(value.getClass()) && !isMockWithoutRealMethods(value)) {
                 return reflectiveToString(value);
             }
-            return String.valueOf(value);
+            String description = String.valueOf(value);
+            if (description == null && MockUtil.isMock(value)) {
+                return MockUtil.getMockName(value).toString();
+            }
+            return description;
         } catch (RuntimeException e) {
             return value.getClass().getName() + "@" + Integer.toHexString(value.hashCode());
         }
+    }
+
+    private static boolean isMockWithoutRealMethods(Object value) {
+        return MockUtil.isMock(value) && !MockUtil.isSpy(value);
     }
 
     private static boolean declaresOwnToString(Class<?> type) {

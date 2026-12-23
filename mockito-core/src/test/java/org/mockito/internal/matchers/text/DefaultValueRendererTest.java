@@ -6,6 +6,9 @@ package org.mockito.internal.matchers.text;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
@@ -61,6 +64,31 @@ public class DefaultValueRendererTest {
     public void callsToString_when_toString_is_overridden() {
         assertThat(print(new Credentials("john", "secret")))
                 .isEqualTo("Credentials{username:joh.., password:***}");
+    }
+
+    @Test
+    public void prints_mock_name_when_mocked_type_does_not_override_toString() {
+        NoToString mock = mock(NoToString.class, "someMock");
+
+        assertThat(print(mock)).isEqualTo("someMock");
+    }
+
+    @Test
+    public void prints_stubbed_toString_of_mock_when_mocked_type_does_not_override_toString() {
+        NoToString mock = mock(NoToString.class);
+        when(mock.toString()).thenReturn("stubbed");
+
+        assertThat(print(mock)).isEqualTo("stubbed");
+    }
+
+    @Test
+    public void prints_mock_name_when_toString_of_mock_returns_null() {
+        NoToString mock =
+                mock(
+                        NoToString.class,
+                        withSettings().name("someMock").defaultAnswer(invocation -> null));
+
+        assertThat(print(mock)).isEqualTo("someMock");
     }
 
     @Test
