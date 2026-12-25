@@ -20,14 +20,36 @@ public class VerboseMockInvocationLogger implements InvocationListener {
     // visible for testing
     final PrintStream printStream;
 
+    /**
+     * Whether this logger was created by {@code MockSettings.verboseLogging()}
+     * rather than supplied explicitly through {@code invocationListeners(...)}.
+     * Only the built-in logger skips verification calls; an explicitly
+     * supplied logger is a custom listener and receives every call.
+     */
+    private final boolean builtIn;
+
     private int mockInvocationsCounter = 0;
 
     public VerboseMockInvocationLogger() {
-        this(System.out);
+        this(System.out, false);
     }
 
     public VerboseMockInvocationLogger(PrintStream printStream) {
+        this(printStream, false);
+    }
+
+    private VerboseMockInvocationLogger(PrintStream printStream, boolean builtIn) {
         this.printStream = printStream;
+        this.builtIn = builtIn;
+    }
+
+    /** Creates the built-in logger registered by {@code verboseLogging()}. */
+    public static VerboseMockInvocationLogger forVerboseLogging() {
+        return new VerboseMockInvocationLogger(System.out, true);
+    }
+
+    public boolean isBuiltIn() {
+        return builtIn;
     }
 
     @Override

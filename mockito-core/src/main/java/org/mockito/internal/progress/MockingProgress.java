@@ -27,6 +27,15 @@ public interface MockingProgress {
 
     VerificationMode pullVerificationMode();
 
+    /**
+     * Puts back a verification mode previously consumed with {@link
+     * #pullVerificationMode()}, without validating state or resetting ongoing
+     * stubbing. This allows a handler to temporarily consume the mode so that
+     * reentrant calls cannot steal the pending verification, and then restore
+     * it for the handler that performs the verification.
+     */
+    void restoreVerificationMode(VerificationMode verificationMode);
+
     void stubbingStarted(StubbingStyle style);
 
     void stubbingCompleted();
