@@ -27,6 +27,16 @@ public interface MockingProgress {
 
     VerificationMode pullVerificationMode();
 
+    /**
+     * Returns the verification mode that is currently in progress, if any,
+     * without consuming it. Unlike {@link #pullVerificationMode()}, the
+     * verification remains pending for the handler that performs it.
+     *
+     * @return the pending verification mode, or {@code null} when no
+     *     verification is in progress
+     */
+    VerificationMode peekVerificationMode();
+
     void stubbingStarted(StubbingStyle style);
 
     void stubbingCompleted();

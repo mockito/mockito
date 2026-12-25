@@ -105,6 +105,11 @@ public class MockingProgressImpl implements MockingProgress {
     }
 
     @Override
+    public VerificationMode peekVerificationMode() {
+        return verificationMode == null ? null : verificationMode.getObject();
+    }
+
+    @Override
     public void stubbingStarted(StubbingStyle style) {
         validateState();
         stubbingInProgress = LocationFactory.create();

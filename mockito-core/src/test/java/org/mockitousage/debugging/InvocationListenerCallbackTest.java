@@ -12,6 +12,7 @@ import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.withSettings;
 
 import java.util.ArrayList;
@@ -110,6 +111,21 @@ public class InvocationListenerCallbackTest {
             orderedVerify.verify(listener1).reportInvocation(any(MethodInvocationReport.class));
             orderedVerify.verify(listener2).reportInvocation(any(MethodInvocationReport.class));
         }
+    }
+
+    @Test
+    public void should_still_notify_custom_listeners_during_verification() throws Exception {
+        // given
+        List<InvocationListener> container = new ArrayList<InvocationListener>();
+        RememberingListener listener = new RememberingListener(container);
+        Foo foo = mock(Foo.class, withSettings().invocationListeners(listener));
+        foo.giveMeSomeString("herb");
+
+        // when
+        verify(foo).giveMeSomeString("herb");
+
+        // then the custom listener contract is unchanged: it sees both calls
+        assertThat(container).containsExactly(listener, listener);
     }
 
     private static Condition<RememberingListener> notifiedFor(

@@ -5,14 +5,19 @@
 package org.mockito.internal.handler;
 
 import static org.mockito.internal.exceptions.Reporter.invocationListenerThrewException;
+import static org.mockito.internal.progress.ThreadSafeMockingProgress.mockingProgress;
 
 import java.util.List;
 
+import org.mockito.internal.debugging.VerboseMockInvocationLogger;
+import org.mockito.internal.util.MockUtil;
+import org.mockito.internal.verification.MockAwareVerificationMode;
 import org.mockito.invocation.Invocation;
 import org.mockito.invocation.InvocationContainer;
 import org.mockito.invocation.MockHandler;
 import org.mockito.listeners.InvocationListener;
 import org.mockito.mock.MockCreationSettings;
+import org.mockito.verification.VerificationMode;
 
 /**
  * Handler, that call all listeners wanted for this mock, before delegating it
@@ -30,18 +35,43 @@ class InvocationNotifierHandler<T> implements MockHandler<T> {
 
     @Override
     public Object handle(Invocation invocation) throws Throwable {
+        // Determine this before delegating: the delegate consumes the pending
+        // verification mode while handling the call.
+        boolean verification = isVerification(invocation);
         try {
             Object returnedValue = mockHandler.handle(invocation);
-            notifyMethodCall(invocation, returnedValue);
+            notifyMethodCall(invocation, returnedValue, verification);
             return returnedValue;
         } catch (Throwable t) {
-            notifyMethodCallException(invocation, t);
+            notifyMethodCallException(invocation, t, verification);
             throw t;
         }
     }
 
-    private void notifyMethodCall(Invocation invocation, Object returnValue) {
+    /**
+     * Whether this call is the method selection of a {@code verify(...)} on
+     * this mock, rather than an interaction with the mock. A verification
+     * started on a different mock does not count: the call is then a regular
+     * invocation, mirroring how {@link MockHandlerImpl} treats it.
+     */
+    private boolean isVerification(Invocation invocation) {
+        VerificationMode verificationMode = mockingProgress().peekVerificationMode();
+        return verificationMode instanceof MockAwareVerificationMode
+                && MockUtil.areSameMocks(
+                        ((MockAwareVerificationMode) verificationMode).getMock(),
+                        invocation.getMock());
+    }
+
+    private void notifyMethodCall(
+            Invocation invocation, Object returnValue, boolean verification) {
         for (InvocationListener listener : invocationListeners) {
+            if (verification && listener instanceof VerboseMockInvocationLogger) {
+                // Verbose logging exists to debug interactions with the mock.
+                // Logging the verification itself as an invocation duplicates
+                // the entry for the verified call and misleads that debugging.
+                // Custom listeners keep receiving every call, as documented.
+                continue;
+            }
             try {
                 listener.reportInvocation(
                         new NotifiedMethodInvocationReport(invocation, returnValue));
@@ -51,8 +81,12 @@ class InvocationNotifierHandler<T> implements MockHandler<T> {
         }
     }
 
-    private void notifyMethodCallException(Invocation invocation, Throwable exception) {
+    private void notifyMethodCallException(
+            Invocation invocation, Throwable exception, boolean verification) {
         for (InvocationListener listener : invocationListeners) {
+            if (verification && listener instanceof VerboseMockInvocationLogger) {
+                continue;
+            }
             try {
                 listener.reportInvocation(
                         new NotifiedMethodInvocationReport(invocation, exception));

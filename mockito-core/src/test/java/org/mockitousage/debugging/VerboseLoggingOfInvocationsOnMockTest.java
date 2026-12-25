@@ -139,6 +139,20 @@ public class VerboseLoggingOfInvocationsOnMockTest {
     }
 
     @Test
+    public void should_not_log_verification_as_invocation() {
+        // given
+        Foo foo = mock(Foo.class, withSettings().verboseLogging());
+        foo.doSomething("Klipsch");
+
+        // when
+        verify(foo).doSomething("Klipsch");
+
+        // then only the real invocation is logged, not the verification
+        Assertions.assertThat(printed().split("Logging method invocation", -1)).hasSize(2);
+        Assertions.assertThat(printed()).contains("Logging method invocation #1");
+    }
+
+    @Test
     public void usage() {
         // given
         Foo foo = mock(Foo.class, withSettings().verboseLogging());
