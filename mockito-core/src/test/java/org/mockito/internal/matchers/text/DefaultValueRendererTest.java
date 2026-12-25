@@ -66,7 +66,7 @@ public class DefaultValueRendererTest {
     @Test
     public void prints_array_fields_element_by_element() {
         assertThat(print(new WithArrays(new byte[] {1, 2}, new String[] {"a", "b"})))
-                .isEqualTo("WithArrays[bytes=[(byte) 0x01, (byte) 0x02], names=[a, b]]");
+                .isEqualTo("WithArrays[bytes=[(byte) 0x01, (byte) 0x02], names=[\"a\", \"b\"]]");
     }
 
     @Test
@@ -75,7 +75,28 @@ public class DefaultValueRendererTest {
         loop[0] = loop;
 
         assertThat(print(new WithArrays(new byte[0], loop)))
-                .isEqualTo("WithArrays[bytes=[], names=[[...]]]");
+                .startsWith("WithArrays[bytes=[], names=[[Ljava.lang.Object;@");
+    }
+
+    @Test
+    public void prints_a_deeply_nested_array_field_without_exhausting_the_stack() {
+        Object[] nested = new Object[0];
+        for (int i = 0; i < 10_000; i++) {
+            nested = new Object[] {nested};
+        }
+
+        assertThat(print(new WithArrays(new byte[0], nested)))
+                .startsWith("WithArrays[bytes=[], names=[[Ljava.lang.Object;@");
+    }
+
+    @Test
+    public void stops_printing_an_array_field_once_it_is_longer_than_a_field_value_is_kept() {
+        byte[] long_array = new byte[100_000];
+
+        String printed = print(new WithArrays(long_array, new String[0]));
+
+        assertThat(printed).startsWith("WithArrays[bytes=[(byte) 0x00, ").contains("...");
+        assertThat(printed.length()).isLessThan(200);
     }
 
     @Test

@@ -214,18 +214,42 @@ public class DefaultValueRenderer implements ValueRenderer {
      * never walks a graph of them.
      */
     private static String printFieldValue(Object value) {
-        if (value instanceof Object[]) {
-            // An array of references can hold itself, directly or further down. deepToString ends
-            // such a loop with "[...]", and prints each element with its own toString(), which is
-            // the same single step away from the printed object that a field of its own takes.
-            return Arrays.deepToString((Object[]) value);
+        return value != null && value.getClass().isArray()
+                ? printArrayValue(value)
+                : String.valueOf(value);
+    }
+
+    /**
+     * Prints the elements of an array field, and stops as soon as there is more text than {@link
+     * #truncate(String)} keeps, so that printing a long array costs no more than printing a short
+     * one.
+     */
+    private static String printArrayValue(Object array) {
+        int length = Array.getLength(array);
+        StringBuilder text = new StringBuilder("[");
+        for (int i = 0; i < length && text.length() <= MAX_FIELD_VALUE_LENGTH; i++) {
+            if (i > 0) {
+                text.append(", ");
+            }
+            text.append(printElement(Array.get(array, i)));
         }
-        if (value != null && value.getClass().isArray()) {
-            // The elements of a primitive array cannot hold anything, so they are printed in full,
-            // which gives a byte array the same hex form as a byte argument.
-            return INSTANCE.print(value);
-        }
-        return String.valueOf(value);
+        return text.append(']').toString();
+    }
+
+    /**
+     * Prints one element of an array field, keeping the same single step away from the printed
+     * object that a field of any other type takes: an element that is itself an array, or whose
+     * class leaves {@code toString()} to {@code Object}, is left at its own {@code toString()}
+     * rather than walked into. Nesting therefore costs nothing, so neither an array that holds
+     * itself nor one nested thousands of levels deep can exhaust the stack while a message is being
+     * formatted.
+     */
+    private static String printElement(Object element) {
+        boolean oneStepAway =
+                element == null
+                        || (!element.getClass().isArray()
+                                && declaresOwnToString(element.getClass()));
+        return oneStepAway ? ValuePrinter.print(element) : String.valueOf(element);
     }
 
     private static String truncate(String text) {
