@@ -38,14 +38,18 @@ class InvocationNotifierHandler<T> implements MockHandler<T> {
         // Determine this before delegating: the delegate consumes the pending
         // verification mode while handling the call.
         boolean verification = isVerification(invocation);
+        Object returnedValue;
         try {
-            Object returnedValue = mockHandler.handle(invocation);
-            notifyMethodCall(invocation, returnedValue, verification);
-            return returnedValue;
+            returnedValue = mockHandler.handle(invocation);
         } catch (Throwable t) {
             notifyMethodCallException(invocation, t, verification);
             throw t;
         }
+        // Notify success outside the try block: a listener throwing here is
+        // not a delegate failure and must not trigger a second, erroneous
+        // exception report to the listeners already notified.
+        notifyMethodCall(invocation, returnedValue, verification);
+        return returnedValue;
     }
 
     /**
