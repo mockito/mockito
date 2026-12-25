@@ -105,8 +105,8 @@ public class MockingProgressImpl implements MockingProgress {
     }
 
     @Override
-    public VerificationMode peekVerificationMode() {
-        return verificationMode == null ? null : verificationMode.getObject();
+    public void restoreVerificationMode(VerificationMode verificationMode) {
+        this.verificationMode = new Localized<>(verificationMode);
     }
 
     @Override

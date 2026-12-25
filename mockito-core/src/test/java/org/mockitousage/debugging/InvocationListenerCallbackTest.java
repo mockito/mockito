@@ -5,6 +5,7 @@
 package org.mockitousage.debugging;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.Assert.fail;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willReturn;
@@ -15,12 +16,15 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.withSettings;
 
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.List;
 
 import org.assertj.core.api.Condition;
 import org.junit.Test;
 import org.mockito.InOrder;
+import org.mockito.internal.debugging.VerboseMockInvocationLogger;
 import org.mockito.invocation.DescribedInvocation;
 import org.mockito.listeners.InvocationListener;
 import org.mockito.listeners.MethodInvocationReport;
@@ -126,6 +130,49 @@ public class InvocationListenerCallbackTest {
 
         // then the custom listener contract is unchanged: it sees both calls
         assertThat(container).containsExactly(listener, listener);
+    }
+
+    @Test
+    public void should_notify_explicit_verbose_logger_subclass_during_verification() {
+        // given a verbose logger subclass supplied explicitly, without
+        // opting into verboseLogging()
+        ExplicitVerboseLogger listener = new ExplicitVerboseLogger();
+        Foo foo = mock(Foo.class, withSettings().invocationListeners(listener));
+        foo.doSomething("herb");
+
+        // when
+        verify(foo).doSomething("herb");
+
+        // then it is a custom listener and receives the verification too
+        assertThat(listener.reports).isEqualTo(2);
+    }
+
+    @Test
+    public void should_notify_explicit_verbose_logger_subclass_when_verification_fails() {
+        // given
+        ExplicitVerboseLogger listener = new ExplicitVerboseLogger();
+        Foo foo = mock(Foo.class, withSettings().invocationListeners(listener));
+
+        // when the verification fails
+        assertThatThrownBy(() -> verify(foo).doSomething("herb"))
+                .isInstanceOf(AssertionError.class);
+
+        // then the explicit listener still receives the failure report
+        assertThat(listener.reports).isEqualTo(1);
+    }
+
+    private static class ExplicitVerboseLogger extends VerboseMockInvocationLogger {
+        private int reports;
+
+        ExplicitVerboseLogger() {
+            super(new PrintStream(new ByteArrayOutputStream()));
+        }
+
+        @Override
+        public void reportInvocation(MethodInvocationReport report) {
+            reports++;
+            super.reportInvocation(report);
+        }
     }
 
     private static Condition<RememberingListener> notifiedFor(
