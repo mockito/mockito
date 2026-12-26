@@ -49,6 +49,12 @@ public class PotentialStubbingSensitivityTest {
     }
 
     @Test
+    public void allows_invoking_a_different_overload_in_production_code() {
+        ProductionCode.simpleMethod(mock, 1);
+        Assertions.assertThat(mock.simpleMethod("1")).isEqualTo("1");
+    }
+
+    @Test
     public void reports_potential_stubbing_problem_in_production_code() {
         // when
         Assertions.assertThatThrownBy(
