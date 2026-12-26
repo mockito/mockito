@@ -108,12 +108,13 @@ public class InvocationMatcher implements MatchableInvocation, DescribedInvocati
 
     @Override
     public boolean hasSameMethod(Invocation candidate) {
+        return hasSameMethod(invocation.getMethod(), candidate.getMethod());
+    }
+
+    public static boolean hasSameMethod(Method m1, Method m2) {
         // not using method.equals() for 1 good reason:
         // sometimes java generates forwarding methods when generics are in play see
         // JavaGenericsForwardingMethodsTest
-        Method m1 = invocation.getMethod();
-        Method m2 = candidate.getMethod();
-
         if (m1.getName() != null && m1.getName().equals(m2.getName())) {
             /* Avoid unnecessary cloning */
             Class<?>[] params1 = m1.getParameterTypes();
