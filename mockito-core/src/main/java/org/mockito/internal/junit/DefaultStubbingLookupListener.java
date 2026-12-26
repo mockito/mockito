@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Objects;
 
 import org.mockito.internal.exceptions.Reporter;
+import org.mockito.internal.invocation.InvocationMatcher;
 import org.mockito.internal.stubbing.UnusedStubbingReporting;
 import org.mockito.invocation.Invocation;
 import org.mockito.listeners.StubbingLookupEvent;
@@ -69,9 +70,8 @@ class DefaultStubbingLookupListener implements StubbingLookupListener, Serializa
         List<Stubbing> matchingStubbings = new LinkedList<>();
         for (Stubbing s : stubbings) {
             if (UnusedStubbingReporting.shouldBeReported(s)
-                    && Objects.equals(
-                            s.getInvocation().getMethod().getName(),
-                            invocation.getMethod().getName())
+                    && InvocationMatcher.hasSameMethod(
+                            s.getInvocation().getMethod(), invocation.getMethod())
                     // If stubbing and invocation are in the same source file we assume they are in
                     // the test code,
                     // and we don't flag it as mismatch:
