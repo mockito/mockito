@@ -243,11 +243,18 @@ public class DefaultValueRenderer implements ValueRenderer {
      * rather than walked into. Nesting therefore costs nothing, so neither an array that holds
      * itself nor one nested thousands of levels deep can exhaust the stack while a message is being
      * formatted.
+     *
+     * <p>A map is left at its own {@code toString()} for the same reason, even though it declares
+     * one: {@link #printMap(Map)} prints each value through {@link ValuePrinter}, which is a second
+     * step away and leads back into an array that the map holds. A map whose value is the array
+     * being printed would recurse until the stack ran out, and {@code toString()} on a map leaves
+     * such a value at its identity string.
      */
     private static String printElement(Object element) {
         boolean oneStepAway =
                 element == null
                         || (!element.getClass().isArray()
+                                && !(element instanceof Map)
                                 && declaresOwnToString(element.getClass()));
         return oneStepAway ? ValuePrinter.print(element) : String.valueOf(element);
     }

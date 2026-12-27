@@ -90,6 +90,16 @@ public class DefaultValueRendererTest {
     }
 
     @Test
+    public void prints_a_map_in_an_array_field_without_walking_its_values() {
+        Map<String, Object> map = new LinkedHashMap<>();
+        Object[] names = {map};
+        map.put("items", names);
+
+        assertThat(print(new WithArrays(new byte[0], names)))
+                .startsWith("WithArrays[bytes=[], names=[{items=[Ljava.lang.Object;@");
+    }
+
+    @Test
     public void stops_printing_an_array_field_once_it_is_longer_than_a_field_value_is_kept() {
         byte[] long_array = new byte[100_000];
 
