@@ -15,6 +15,7 @@ import org.mockito.listeners.MockitoListener;
 import org.mockito.plugins.InlineMockMaker;
 import org.mockito.plugins.MockMaker;
 import org.mockito.plugins.MockitoPlugins;
+import org.mockito.stubbing.OngoingStubbing;
 
 public class DefaultMockitoFramework implements MockitoFramework {
 
@@ -53,6 +54,7 @@ public class DefaultMockitoFramework implements MockitoFramework {
         if (mockMaker != null) {
             mockMaker.clearAllMocks();
         }
+        mockingProgress().resetOngoingStubbing();
     }
 
     @Override
@@ -60,6 +62,10 @@ public class DefaultMockitoFramework implements MockitoFramework {
         InlineMockMaker mockMaker = getInlineMockMaker();
         if (mockMaker != null) {
             mockMaker.clearMock(mock);
+        }
+        OngoingStubbing<?> ongoingStubbing = mockingProgress().pullOngoingStubbing();
+        if (ongoingStubbing != null && ongoingStubbing.getMock() != mock) {
+            mockingProgress().reportOngoingStubbing(ongoingStubbing);
         }
     }
 }

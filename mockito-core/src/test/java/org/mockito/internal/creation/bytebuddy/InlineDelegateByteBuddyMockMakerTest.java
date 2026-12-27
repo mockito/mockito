@@ -25,11 +25,13 @@ import net.bytebuddy.utility.JavaConstant;
 import org.junit.Test;
 import org.mockito.Answers;
 import org.mockito.exceptions.base.MockitoException;
+import org.mockito.exceptions.misusing.DisabledMockException;
 import org.mockito.internal.creation.MockSettingsImpl;
 import org.mockito.internal.creation.bytebuddy.sample.DifferentPackage;
 import org.mockito.internal.creation.settings.CreationSettings;
 import org.mockito.internal.framework.DisabledMockHandler;
 import org.mockito.internal.handler.MockHandlerImpl;
+import org.mockito.internal.progress.ThreadSafeMockingProgress;
 import org.mockito.internal.stubbing.answers.Returns;
 import org.mockito.internal.util.collections.Sets;
 import org.mockito.mock.MockCreationSettings;
@@ -525,6 +527,67 @@ public class InlineDelegateByteBuddyMockMakerTest
         // then
         assertThat(mockMaker.getHandler(proxy1)).isEqualTo(DisabledMockHandler.HANDLER);
         assertThat(mockMaker.getHandler(proxy2)).isEqualTo(DisabledMockHandler.HANDLER);
+    }
+
+    @Test
+    public void test_clear_mock_disables_subclassed_mock_invocations() {
+        MockCreationSettings<SelfAcceptingInterface> settings =
+                settingsFor(SelfAcceptingInterface.class);
+        SelfAcceptingInterface proxy =
+                mockMaker.createMock(settings, new MockHandlerImpl<>(settings));
+        assertThat(mockMaker.getHandler(proxy)).isNotNull();
+
+        // when
+        mockMaker.clearMock(proxy);
+
+        // then
+        assertThat(mockMaker.getHandler(proxy)).isEqualTo(DisabledMockHandler.HANDLER);
+        assertThrows(DisabledMockException.class, () -> proxy.accept(proxy));
+        assertThrows(DisabledMockException.class, proxy::defaultMethod);
+    }
+
+    @Test
+    public void test_clear_mock_ignores_unregistered_object() {
+        Object nonMock = new Object();
+
+        // when
+        mockMaker.clearMock(nonMock);
+
+        // then
+        assertThat(mockMaker.getHandler(nonMock)).isNull();
+    }
+
+    @Test
+    public void test_subclassed_mock_with_self_reference_is_garbage_collected()
+            throws InterruptedException {
+        WeakReference<SelfAcceptingInterface> ref = createSelfReferencingInterfaceMock();
+
+        for (int i = 0; i < 50 && ref.get() != null; i++) {
+            System.gc();
+            Thread.sleep(20);
+        }
+
+        assertThat(ref.get())
+                .as("Subclassed mock passed as argument to itself should be garbage collected")
+                .isNull();
+    }
+
+    private WeakReference<SelfAcceptingInterface> createSelfReferencingInterfaceMock() {
+        MockCreationSettings<SelfAcceptingInterface> settings =
+                settingsFor(SelfAcceptingInterface.class);
+        SelfAcceptingInterface proxy =
+                mockMaker.createMock(settings, new MockHandlerImpl<>(settings));
+        proxy.accept(proxy);
+        ThreadSafeMockingProgress.mockingProgress().resetOngoingStubbing();
+        return new WeakReference<>(proxy);
+    }
+
+    public interface SelfAcceptingInterface {
+        String accept(SelfAcceptingInterface self);
+
+        default String defaultMethod() {
+            return "default";
+        }
     }
 
     protected static <T> MockCreationSettings<T> settingsFor(
