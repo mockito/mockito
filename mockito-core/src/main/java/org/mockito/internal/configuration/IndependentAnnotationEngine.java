@@ -66,38 +66,52 @@ public class IndependentAnnotationEngine implements AnnotationEngine {
     public AutoCloseable process(Class<?> clazz, Object testInstance) {
         List<ScopedMock> scopedMocks = new ArrayList<>();
         Field[] fields = clazz.getDeclaredFields();
-        for (Field field : fields) {
-            boolean alreadyAssigned = false;
-            for (Annotation annotation : field.getAnnotations()) {
-                Object mock = createMockFor(annotation, field);
-                if (mock instanceof ScopedMock) {
-                    scopedMocks.add((ScopedMock) mock);
-                }
-                if (mock != null) {
-                    throwIfAlreadyAssigned(field, alreadyAssigned);
-                    alreadyAssigned = true;
-                    final MemberAccessor accessor = Plugins.getMemberAccessor();
-                    try {
-                        accessor.set(field, testInstance, mock);
-                    } catch (Exception e) {
-                        for (ScopedMock scopedMock : scopedMocks) {
-                            scopedMock.close();
+        try {
+            for (Field field : fields) {
+                boolean alreadyAssigned = false;
+                for (Annotation annotation : field.getAnnotations()) {
+                    Object mock = createMockFor(annotation, field);
+                    if (mock instanceof ScopedMock) {
+                        scopedMocks.add((ScopedMock) mock);
+                    }
+                    if (mock != null) {
+                        throwIfAlreadyAssigned(field, alreadyAssigned);
+                        alreadyAssigned = true;
+                        final MemberAccessor accessor = Plugins.getMemberAccessor();
+                        try {
+                            accessor.set(field, testInstance, mock);
+                        } catch (Exception e) {
+                            throw new MockitoException(
+                                    "Problems setting field "
+                                            + field.getName()
+                                            + " annotated with "
+                                            + annotation,
+                                    e);
                         }
-                        throw new MockitoException(
-                                "Problems setting field "
-                                        + field.getName()
-                                        + " annotated with "
-                                        + annotation,
-                                e);
                     }
                 }
             }
+        } catch (RuntimeException e) {
+            // Static and construction mocks are registered on the current thread as soon as
+            // they are created, so release the ones created so far before failing.
+            closeOnDemand(scopedMocks, e);
+            throw e;
         }
         return () -> {
             for (ScopedMock scopedMock : scopedMocks) {
                 scopedMock.closeOnDemand();
             }
         };
+    }
+
+    private static void closeOnDemand(List<ScopedMock> scopedMocks, RuntimeException failure) {
+        for (ScopedMock scopedMock : scopedMocks) {
+            try {
+                scopedMock.closeOnDemand();
+            } catch (RuntimeException e) {
+                failure.addSuppressed(e);
+            }
+        }
     }
 
     void throwIfAlreadyAssigned(Field field, boolean alreadyAssigned) {
