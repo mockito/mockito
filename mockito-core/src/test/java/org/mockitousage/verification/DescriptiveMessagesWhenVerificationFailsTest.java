@@ -368,6 +368,28 @@ public class DescriptiveMessagesWhenVerificationFailsTest extends TestBase {
         }
     }
 
+    static class Account {
+        private String owner;
+        private long balance;
+    }
+
+    @Test
+    public void should_print_mock_names_when_mocked_argument_type_does_not_override_toString() {
+        Account first = mock(Account.class, "firstAccount");
+        Account second = mock(Account.class, "secondAccount");
+        mock.oneArg(first);
+
+        try {
+            verify(mock).oneArg(second);
+            fail();
+        } catch (ArgumentsAreDifferent e) {
+            assertThat(e)
+                    .hasMessageContaining("iMethods.oneArg(secondAccount);")
+                    .hasMessageContaining("iMethods.oneArg(firstAccount);")
+                    .hasMessageNotContaining("balance");
+        }
+    }
+
     @Test
     public void should_print_fully_qualified_name_when_arguments_classes_have_same_simple_name() {
         Date dateArg = new Date(0);
