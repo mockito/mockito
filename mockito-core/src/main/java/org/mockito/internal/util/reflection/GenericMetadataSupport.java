@@ -443,6 +443,7 @@ public abstract class GenericMetadataSupport {
     private static class TypeVariableReturnType extends GenericMetadataSupport {
         private final TypeVariable<?> typeVariable;
         private final TypeVariable<?>[] typeParameters;
+        private final Type resolvedType;
         private Class<?> rawType;
         private List<Type> extraInterfaces;
 
@@ -452,10 +453,13 @@ public abstract class GenericMetadataSupport {
                 TypeVariable<?> typeVariable) {
             this.typeParameters = typeParameters;
             this.typeVariable = typeVariable;
-            this.contextualActualTypeParameters = source.contextualActualTypeParameters;
+            this.contextualActualTypeParameters =
+                    new HashMap<>(source.contextualActualTypeParameters);
 
             readTypeParameters();
             readTypeVariables();
+            resolvedType = getActualTypeArgumentFor(typeVariable);
+            registerTypeVariablesOn(resolvedType);
         }
 
         private void readTypeParameters() {
@@ -467,13 +471,12 @@ public abstract class GenericMetadataSupport {
                 registerTypeVariablesOn(type);
             }
             registerTypeParametersOn(new TypeVariable[] {typeVariable});
-            registerTypeVariablesOn(getActualTypeArgumentFor(typeVariable));
         }
 
         @Override
         public Class<?> rawType() {
             if (rawType == null) {
-                rawType = extractRawTypeOf(typeVariable);
+                rawType = extractRawTypeOf(resolvedType);
             }
             return rawType;
         }
@@ -483,7 +486,7 @@ public abstract class GenericMetadataSupport {
             if (extraInterfaces != null) {
                 return extraInterfaces;
             }
-            Type type = extractActualBoundedTypeOf(typeVariable);
+            Type type = extractActualBoundedTypeOf(resolvedType);
             if (type instanceof BoundedType) {
                 return extraInterfaces = Arrays.asList(((BoundedType) type).interfaceBounds());
             }

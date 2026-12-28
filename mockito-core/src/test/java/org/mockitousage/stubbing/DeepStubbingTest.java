@@ -18,8 +18,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.Socket;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import javax.net.SocketFactory;
 
@@ -410,5 +412,37 @@ public class DeepStubbingTest extends TestBase {
         when((Object) mock.reverse().finalMethod()).thenReturn(5L);
 
         assertThat(mock.reverse().finalMethod()).isEqualTo(5L);
+    }
+
+    @Test
+    public void deep_stubs_resolve_nested_maps_independently() {
+        NestedMaps mock = mock(NestedMaps.class, RETURNS_DEEP_STUBS);
+        Map<String, List<String>> value = new HashMap<>();
+
+        given(mock.structure().get("stubbed")).willReturn(value);
+        when(mock.structure().get("other").get("inner").get(0)).thenReturn("leaf");
+
+        assertSame(value, mock.structure().get("stubbed"));
+        assertEquals("leaf", mock.structure().get("other").get("inner").get(0));
+    }
+
+    interface NestedMaps {
+        Map<String, Map<String, List<String>>> structure();
+    }
+
+    @Test
+    public void deep_stubs_resolve_list_of_maps_independently() {
+        ListOfMaps mock = mock(ListOfMaps.class, RETURNS_DEEP_STUBS);
+
+        when(mock.structure().get(0).get("inner").get(0)).thenReturn("leaf");
+
+        assertThat(mock.structure().get(0)).isInstanceOf(Map.class);
+        assertThat(mock.structure().get(0).get("inner")).isInstanceOf(List.class);
+        assertThat(mock.structure().get(1)).isInstanceOf(Map.class);
+        assertEquals("leaf", mock.structure().get(0).get("inner").get(0));
+    }
+
+    interface ListOfMaps {
+        List<Map<String, List<String>>> structure();
     }
 }
