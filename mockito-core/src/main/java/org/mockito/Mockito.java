@@ -212,9 +212,21 @@ import java.util.function.Function;
  *     testImplementation(libs.mockito)
  *     mockitoAgent(libs.mockito) { isTransitive = false }
  * }
+ *
+ * abstract class MockitoAgentProvider : CommandLineArgumentProvider {
+ *     &#64;get:InputFiles
+ *     &#64;get:PathSensitive(PathSensitivity.RELATIVE)
+ *     abstract val agentJar: ConfigurableFileCollection
+ *
+ *     override fun asArguments(): Iterable&lt;String&gt; =
+ *         listOf("-javaagent:${agentJar.asPath}")
+ * }
+ *
  * tasks {
  *     test {
- *         jvmArgs.add("-javaagent:${mockitoAgent.asPath}")
+ *         jvmArgumentProviders.add(objects.newInstance&lt;MockitoAgentProvider&gt;().apply {
+ *             agentJar.from(mockitoAgent)
+ *         })
  *     }
  * }
  * </code></pre>
@@ -231,17 +243,22 @@ import java.util.function.Function;
  *         transitive = false
  *     }
  * }
+ *
+ * abstract class MockitoAgentProvider implements CommandLineArgumentProvider {
+ *     &#64;InputFiles
+ *     &#64;PathSensitive(PathSensitivity.RELATIVE)
+ *     abstract ConfigurableFileCollection getAgentJar()
+ *
+ *     &#64;Override
+ *     Iterable&lt;String&gt; asArguments() {
+ *         ["-javaagent:${agentJar.asPath}"]
+ *     }
+ * }
+ *
  * tasks {
  *     test {
- *         jvmArgumentProviders.add(new CommandLineArgumentProvider() {
- *             @InputFiles
- *             @PathSensitive(PathSensitivity.RELATIVE)
- *             FileCollection mockitoAgent = configurations.mockitoAgent
- *
- *             @Override
- *             Iterable<String> asArguments() {
- *                 ["-javaagent:${mockitoAgent.asPath}"]
- *             }
+ *         jvmArgumentProviders.add(objects.newInstance(MockitoAgentProvider).tap {
+ *             agentJar.from(configurations.mockitoAgent)
  *         })
  *     }
  * }
@@ -1947,6 +1964,18 @@ public class Mockito extends ArgumentMatchers {
      *   // note that we're chaining method calls: getBar().getName()
      *   assertEquals("deep", mock.getBar().getName());
      * </code></pre>
+     * </p>
+     *
+     * <p>
+     * Answer-first stubbing also supports deep-stub paths, including void methods.
+     * This includes the {@code do*().when(...)} form and the equivalent
+     * {@code will*().given(...)} form in {@link BDDMockito}:
+     * <pre class="code"><code class="java">
+     *   SocketFactory factory = mock(SocketFactory.class, RETURNS_DEEP_STUBS);
+     *   doThrow(new IOException()).when(factory.createSocket().getOutputStream()).close();
+     * </code></pre>
+     * Intermediate calls such as {@code factory.createSocket()} are evaluated to select the target mock,
+     * and their configured answers still run.
      * </p>
      *
      * <p>

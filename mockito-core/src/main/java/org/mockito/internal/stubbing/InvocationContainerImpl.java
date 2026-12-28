@@ -15,6 +15,7 @@ import java.util.List;
 import org.mockito.exceptions.base.MockitoException;
 import org.mockito.internal.invocation.StubInfoImpl;
 import org.mockito.internal.verification.DefaultRegisteredInvocations;
+import org.mockito.internal.verification.InvocationSignal;
 import org.mockito.internal.verification.RegisteredInvocations;
 import org.mockito.internal.verification.SingleRegisteredInvocation;
 import org.mockito.invocation.Invocation;
@@ -44,6 +45,7 @@ public class InvocationContainerImpl implements InvocationContainer, Serializabl
 
     public void setInvocationForPotentialStubbing(MatchableInvocation invocation) {
         registeredInvocations.add(invocation.getInvocation());
+        InvocationSignal.fire();
         this.invocationForStubbing = invocation;
     }
 
@@ -53,6 +55,7 @@ public class InvocationContainerImpl implements InvocationContainer, Serializabl
 
     public void addAnswer(Answer<?> answer, Strictness stubbingStrictness) {
         registeredInvocations.removeLast();
+        InvocationSignal.fire();
         addAnswer(answer, false, stubbingStrictness);
     }
 
@@ -111,7 +114,7 @@ public class InvocationContainerImpl implements InvocationContainer, Serializabl
     }
 
     /**
-     * Sets the answers declared with 'doAnswer' style.
+     * Sets the answers declared using answer-first stubbing.
      */
     public void setAnswersForStubbing(List<Answer<?>> answers, Strictness strictness) {
         doAnswerStyleStubbing.setAnswers(answers, strictness);
@@ -128,13 +131,17 @@ public class InvocationContainerImpl implements InvocationContainer, Serializabl
     public void setMethodForStubbing(MatchableInvocation invocation) {
         invocationForStubbing = invocation;
         assert hasAnswersForStubbing();
-        for (int i = 0; i < doAnswerStyleStubbing.getAnswers().size(); i++) {
-            addAnswer(
-                    doAnswerStyleStubbing.getAnswers().get(i),
-                    i != 0,
-                    doAnswerStyleStubbing.getStubbingStrictness());
+        try {
+            for (int i = 0; i < doAnswerStyleStubbing.getAnswers().size(); i++) {
+                addAnswer(
+                        doAnswerStyleStubbing.getAnswers().get(i),
+                        i != 0,
+                        doAnswerStyleStubbing.getStubbingStrictness());
+            }
+        } finally {
+            doAnswerStyleStubbing.clear();
+            mockingProgress().resetOngoingStubbing();
         }
-        doAnswerStyleStubbing.clear();
     }
 
     @Override
@@ -148,6 +155,7 @@ public class InvocationContainerImpl implements InvocationContainer, Serializabl
 
     public void clearInvocations() {
         registeredInvocations.clear();
+        InvocationSignal.fire();
     }
 
     /**

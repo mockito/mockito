@@ -11,7 +11,8 @@ dependencies {
     implementation(project(":mockito-extensions:mockito-subclass"))
     testImplementation(libs.junit4)
     testImplementation(libs.assertj)
-    testImplementation(libs.junit.platform.launcher)
+    testImplementation(platform(libs.junit5.bom))
+    testImplementation(libs.junit5.launcher)
 }
 
 // org.graalvm.buildtools.native:0.11.0 requires Java >=17
@@ -20,9 +21,15 @@ java {
     targetCompatibility = JavaVersion.VERSION_17
 }
 
+val graalVmLauncher = javaToolchains.launcherFor {
+    languageVersion = JavaLanguageVersion.of(21)
+    nativeImageCapable = true
+}
+
 graalvmNative {
     binaries {
         named("test") {
+            javaLauncher = graalVmLauncher
             buildArgs.addAll("--verbose", "-O0")
         }
     }
@@ -43,6 +50,7 @@ tasks {
     test {
         forkEvery = 1
         if (project.hasProperty("enableGraalTracingAgent")) {
+            javaLauncher = graalVmLauncher
             finalizedBy("metadataCopy")
         }
     }

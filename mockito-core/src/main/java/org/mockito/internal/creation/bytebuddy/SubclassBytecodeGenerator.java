@@ -171,9 +171,7 @@ class SubclassBytecodeGenerator implements BytecodeGenerator {
         if (loader == null) {
             return false;
         }
-        for (ClassLoader parent = loader.getParent();
-                parent != null;
-                parent = parent.getParent()) {
+        for (ClassLoader parent = loader.getParent(); parent != null; parent = parent.getParent()) {
             if (parent == candidate) {
                 return true;
             }

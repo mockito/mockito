@@ -27,6 +27,7 @@ public class DefaultMockitoPlugins implements MockitoPlugins {
     static final String INLINE_ALIAS = MockMakers.INLINE;
     static final String PROXY_ALIAS = MockMakers.PROXY;
     static final String SUBCLASS_ALIAS = MockMakers.SUBCLASS;
+    static final String SUBCLASS_FALLBACK_ALIAS = MockMakers.SUBCLASS_FALLBACK;
     public static final Set<String> MOCK_MAKER_ALIASES = new HashSet<>();
     static final String MODULE_ALIAS = "member-accessor-module";
     static final String REFLECTION_ALIAS = "member-accessor-reflection";
@@ -53,6 +54,9 @@ public class DefaultMockitoPlugins implements MockitoPlugins {
         DEFAULT_PLUGINS.put(
                 SUBCLASS_ALIAS, "org.mockito.internal.creation.bytebuddy.ByteBuddyMockMaker");
         DEFAULT_PLUGINS.put(
+                SUBCLASS_FALLBACK_ALIAS,
+                "org.mockito.internal.creation.bytebuddy.FallbackSubclassMockMaker");
+        DEFAULT_PLUGINS.put(
                 MockitoLogger.class.getName(), "org.mockito.internal.util.ConsoleMockitoLogger");
         DEFAULT_PLUGINS.put(
                 MemberAccessor.class.getName(),
@@ -68,6 +72,7 @@ public class DefaultMockitoPlugins implements MockitoPlugins {
         MOCK_MAKER_ALIASES.add(INLINE_ALIAS);
         MOCK_MAKER_ALIASES.add(PROXY_ALIAS);
         MOCK_MAKER_ALIASES.add(SUBCLASS_ALIAS);
+        MOCK_MAKER_ALIASES.add(SUBCLASS_FALLBACK_ALIAS);
 
         MEMBER_ACCESSOR_ALIASES.add(MODULE_ALIAS);
         MEMBER_ACCESSOR_ALIASES.add(REFLECTION_ALIAS);

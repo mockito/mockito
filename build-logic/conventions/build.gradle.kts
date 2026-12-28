@@ -5,6 +5,7 @@ plugins {
 
 dependencies {
     implementation(libs.gradleplugin.testLogger)
+    implementation(libs.gradleplugin.testRetry)
     implementation(libs.gradleplugin.animalSniffer)
     implementation(libs.gradleplugin.bnd)
     implementation(libs.gradleplugin.errorprone)
@@ -19,4 +20,13 @@ dependencies {
 
     // https://github.com/gradle/gradle/issues/15383
     implementation(files(libs.javaClass.superclass.protectionDomain.codeSource.location))
+
+    testImplementation(gradleTestKit())
+    testImplementation(libs.assertj)
+    testImplementation(libs.junit5.api)
+    testRuntimeOnly(libs.bundles.junit5.runtime)
+}
+
+tasks.test {
+    useJUnitPlatform()
 }

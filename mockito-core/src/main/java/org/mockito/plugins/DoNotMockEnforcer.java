@@ -5,10 +5,8 @@
 package org.mockito.plugins;
 
 import org.mockito.NotExtensible;
+import org.mockito.internal.util.concurrent.WeakConcurrentSet;
 import org.mockito.mock.MockCreationSettings;
-
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Enforcer that is applied to every type in the type hierarchy of the class-to-be-mocked.
@@ -91,9 +89,11 @@ public interface DoNotMockEnforcer extends DoNotMockEnforcerWithType {
     /**
      * Static cache for types that are known to be mockable and
      * thus may be skipped while traversing the class hierarchy.
+     * The types are weakly referenced, so that their class loaders can be garbage collected.
      */
     @NotExtensible
     class Cache {
-        private static final Set<Class<?>> MOCKABLE_TYPES = ConcurrentHashMap.newKeySet();
+        private static final WeakConcurrentSet<Class<?>> MOCKABLE_TYPES =
+                new WeakConcurrentSet<>(WeakConcurrentSet.Cleaner.INLINE);
     }
 }

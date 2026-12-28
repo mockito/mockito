@@ -24,10 +24,12 @@ build-cache
 target
 out
 .gradle
+.kotlin
 classes
 .gradletasknamecache
 *.log
 local.properties
+.kotlin
 
 # Used to check reproducibility of Mockito jars
 checksums/

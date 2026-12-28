@@ -15,10 +15,6 @@ plugins {
 description = "Mockito mock objects library core API and implementation"
 base.archivesName = "mockito-core"
 
-apply {
-    from(rootProject.file("gradle/coverage.gradle"))
-}
-
 configurations {
     // Putting 'provided' dependencies on testCompileOnly and testRuntimeOnly classpath.
     testCompileOnly.configure {
@@ -44,16 +40,14 @@ dependencies {
     compileOnly(libs.hamcrest)
     compileOnly(libs.opentest4j)
     compileOnly(libs.jspecify)
-    implementation(libs.objenesis)
 
     testImplementation(libs.assertj)
-    testImplementation(libs.junit.jupiter.api)
-    testImplementation(libs.junit.jupiter.params)
+    testImplementation(libs.junit5.api)
+    testImplementation(libs.junit5.params)
 
     testFixturesImplementation(libs.assertj)
-    testFixturesImplementation(libs.objenesis)
     testFixturesCompileOnly(libs.junit4)
-    testFixturesCompileOnly(libs.junit.jupiter.api)
+    testFixturesCompileOnly(libs.junit5.api)
 }
 
 mockitoJavadoc {
@@ -132,7 +126,7 @@ tasks {
                 # Bnd instructions for the Mockito core bundle.
 
                 # Set a bundle name slightly different from project description.
-                Bundle-Name: Mockito Mock Library for Java. Core bundle requires Byte Buddy and Objenesis.
+                Bundle-Name: Mockito Mock Library for Java. Core bundle requires Byte Buddy.
 
                 # Set the Bundle-SymbolicName to "org.mockito.mockito-core".
                 # Otherwise bnd plugin will use archiveClassifier by default.
@@ -166,7 +160,7 @@ tasks {
                     junit.*;resolution:=optional, \
                     org.junit.*;resolution:=optional, \
                     org.hamcrest;resolution:=optional, \
-                    org.objenesis;version="[3.1,4.0)", \
+                    sun.misc;resolution:=optional, \
                     org.opentest4j.*;resolution:=optional, \
                     !org.mockito.internal.creation.bytebuddy.inject,org.mockito.*
 
