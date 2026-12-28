@@ -11,6 +11,8 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import java.text.ParseException;
@@ -130,6 +132,26 @@ public class InvocationNotifierHandlerTest {
                     .contains("threw an exception")
                     .contains("NullPointerException");
         }
+    }
+
+    @Test
+    public void should_not_report_exception_to_earlier_listeners_when_later_listener_throws()
+            throws Throwable {
+        // given the delegate succeeds, the first listener is notified and
+        // the second listener throws during the success notification
+        given(mockHandler.handle(invocation)).willReturn("returned value");
+        willThrow(new NullPointerException())
+                .given(listener1)
+                .reportInvocation(any(MethodInvocationReport.class));
+
+        // when
+        assertThatThrownBy(() -> notifier.handle(invocation))
+                .isInstanceOf(MockitoException.class);
+
+        // then the earlier listener received only the success report, not a
+        // second, erroneous exception report for the same call
+        verify(customListener, times(1)).reportInvocation(any(MethodInvocationReport.class));
+        verify(listener2, never()).reportInvocation(any(MethodInvocationReport.class));
     }
 
     @Test

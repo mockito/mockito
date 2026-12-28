@@ -105,6 +105,11 @@ public class MockingProgressImpl implements MockingProgress {
     }
 
     @Override
+    public void restoreVerificationMode(VerificationMode verificationMode) {
+        this.verificationMode = new Localized<>(verificationMode);
+    }
+
+    @Override
     public void stubbingStarted(StubbingStyle style) {
         validateState();
         stubbingInProgress = LocationFactory.create();

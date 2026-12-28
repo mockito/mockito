@@ -53,6 +53,18 @@ public class MockingProgressImplTest extends TestBase {
     }
 
     @Test
+    public void shouldRestorePulledVerificationMode() throws Exception {
+        VerificationMode mode = VerificationModeFactory.times(19);
+        mockingProgress.verificationStarted(mode);
+
+        assertSame(mode, mockingProgress.pullVerificationMode());
+        mockingProgress.restoreVerificationMode(mode);
+
+        assertSame(mode, mockingProgress.pullVerificationMode());
+        assertNull(mockingProgress.pullVerificationMode());
+    }
+
+    @Test
     public void should_restore_without_a_stubbing_location() {
         // given no stubbing is in progress, suspension has no location to save
         assertNull(mockingProgress.suspendStubbingInProgress());

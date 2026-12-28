@@ -175,7 +175,7 @@ public class MockSettingsImpl<T> extends CreationSettings<T>
     @Override
     public MockSettings verboseLogging() {
         if (!invocationListenersContainsType(VerboseMockInvocationLogger.class)) {
-            invocationListeners(new VerboseMockInvocationLogger());
+            invocationListeners(VerboseMockInvocationLogger.forVerboseLogging());
         }
         return this;
     }

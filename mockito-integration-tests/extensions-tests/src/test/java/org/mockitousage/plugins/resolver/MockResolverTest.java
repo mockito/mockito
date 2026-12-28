@@ -26,8 +26,26 @@ class MockResolverTest {
         verify(wrapper, times(2)).doIt();
     }
 
+    @Test
+    void reentrant_resolver_cannot_steal_pending_verification() {
+        Foo mock = mock(Foo.class, withSettings().verboseLogging());
+        Foo wrapper = new MockWrapper(mock);
+        mock.doIt();
+
+        Foo verification = verify(wrapper);
+        // Unwrapping the wrapper during method selection reenters the mock.
+        // The nested call must run as an ordinary invocation and must not
+        // consume the verification pending for doIt().
+        MyMockResolver.reenterOnce(mock::other);
+        verification.doIt();
+
+        verify(mock).other();
+    }
+
     interface Foo {
         int doIt();
+
+        int other();
     }
 
     static class MockWrapper implements Foo {
@@ -45,6 +63,11 @@ class MockResolverTest {
         @Override
         public int doIt() {
             return mock.doIt();
+        }
+
+        @Override
+        public int other() {
+            return mock.other();
         }
     }
 }
