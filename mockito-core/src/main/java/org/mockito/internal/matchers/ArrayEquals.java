@@ -4,9 +4,14 @@
  */
 package org.mockito.internal.matchers;
 
-import org.mockito.internal.matchers.text.ValuePrinter;
 import java.lang.reflect.Array;
+import java.util.AbstractMap.SimpleImmutableEntry;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Objects;
+import java.util.Set;
+
+import org.mockito.internal.matchers.text.ValuePrinter;
 
 public class ArrayEquals extends Equals {
 
@@ -36,9 +41,90 @@ public class ArrayEquals extends Equals {
         } else if (wanted instanceof short[] && actual instanceof short[]) {
             return Arrays.equals((short[]) wanted, (short[]) actual);
         } else if (wanted instanceof Object[] && actual instanceof Object[]) {
-            return Arrays.equals((Object[]) wanted, (Object[]) actual);
+            return matchesObjectArrays((Object[]) wanted, (Object[]) actual);
         }
         return false;
+    }
+
+    private static boolean matchesObjectArrays(Object[] wanted, Object[] actual) {
+        if (wanted == actual) {
+            return true;
+        }
+        if (wanted.length != actual.length) {
+            return false;
+        }
+
+        ArrayComparison parent = null;
+        int index = 0;
+        Set<Object[]> activeWanted = null;
+        Set<Object[]> activeActual = null;
+        // Arrays use identity for equals and hashCode, so each entry identifies one pair.
+        Set<SimpleImmutableEntry<Object[], Object[]>> matched = null;
+
+        while (true) {
+            if (index == wanted.length) {
+                if (parent == null) {
+                    return true;
+                }
+                activeWanted.remove(wanted);
+                activeActual.remove(actual);
+                matched.add(new SimpleImmutableEntry<>(wanted, actual));
+                wanted = parent.wanted;
+                actual = parent.actual;
+                index = parent.index;
+                parent = parent.previous;
+                continue;
+            }
+
+            Object wantedElement = wanted[index];
+            Object actualElement = actual[index];
+            index++;
+            if (wantedElement == actualElement) {
+                continue;
+            }
+            if (wantedElement instanceof Object[] && actualElement instanceof Object[]) {
+                Object[] wantedArray = (Object[]) wantedElement;
+                Object[] actualArray = (Object[]) actualElement;
+                if (activeWanted == null) {
+                    activeWanted = new HashSet<>();
+                    activeActual = new HashSet<>();
+                    matched = new HashSet<>();
+                    activeWanted.add(wanted);
+                    activeActual.add(actual);
+                }
+                // Distinct cycles do not match. Shared references were accepted above.
+                if (wantedArray.length != actualArray.length
+                        || activeWanted.contains(wantedArray)
+                        || activeActual.contains(actualArray)) {
+                    return false;
+                }
+                if (!matched.contains(new SimpleImmutableEntry<>(wantedArray, actualArray))) {
+                    activeWanted.add(wantedArray);
+                    activeActual.add(actualArray);
+                    parent = new ArrayComparison(wanted, actual, index, parent);
+                    wanted = wantedArray;
+                    actual = actualArray;
+                    index = 0;
+                }
+            } else if (!Objects.deepEquals(wantedElement, actualElement)) {
+                return false;
+            }
+        }
+    }
+
+    private static final class ArrayComparison {
+        private final Object[] wanted;
+        private final Object[] actual;
+        private final int index;
+        private final ArrayComparison previous;
+
+        private ArrayComparison(
+                Object[] wanted, Object[] actual, int index, ArrayComparison previous) {
+            this.wanted = wanted;
+            this.actual = actual;
+            this.index = index;
+            this.previous = previous;
+        }
     }
 
     @Override
