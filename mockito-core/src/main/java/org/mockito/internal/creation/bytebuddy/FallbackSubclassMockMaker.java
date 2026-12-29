@@ -4,7 +4,10 @@
  */
 package org.mockito.internal.creation.bytebuddy;
 
+import java.io.ObjectStreamClass;
+
 import org.mockito.invocation.MockHandler;
+import org.mockito.mock.SerializableMode;
 import org.mockito.mock.MockCreationSettings;
 
 /** An opt-in subclass mock maker that retries with superclass loaders after a missing-class linkage failure. */
@@ -28,12 +31,23 @@ public class FallbackSubclassMockMaker extends ByteBuddyMockMaker {
     @Override
     public <T> Class<? extends T> createMockType(MockCreationSettings<T> settings) {
         try {
-            return super.createMockType(settings);
+            Class<? extends T> mockType = super.createMockType(settings);
+            validateSerializationDescriptor(settings, mockType);
+            return mockType;
         } catch (NoClassDefFoundError failure) {
             if (!SubclassBytecodeGenerator.hasDistinctSuperclassLoaders(settings.getTypeToMock())) {
                 throw failure;
             }
-            return fallback.createMockType(settings);
+            Class<? extends T> mockType = fallback.createMockType(settings);
+            validateSerializationDescriptor(settings, mockType);
+            return mockType;
+        }
+    }
+
+    private static void validateSerializationDescriptor(
+            MockCreationSettings<?> settings, Class<?> mockType) {
+        if (settings.getSerializableMode() == SerializableMode.ACROSS_CLASSLOADERS) {
+            ObjectStreamClass.lookup(mockType);
         }
     }
 

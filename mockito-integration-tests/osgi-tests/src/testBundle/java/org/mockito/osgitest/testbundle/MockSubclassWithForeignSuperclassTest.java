@@ -4,13 +4,17 @@
  */
 package org.mockito.osgitest.testbundle;
 
+import java.io.ObjectStreamClass;
+
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.MockMakers;
 import org.mockito.Mockito;
+import org.mockito.mock.SerializableMode;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -79,6 +83,17 @@ public class MockSubclassWithForeignSuperclassTest {
         assertNull(result);
         reset(mock);
         assertNull(mock.name());
+    }
+
+    @Test
+    public void opt_in_maker_resolves_cross_classloader_serialization_descriptor() {
+        SubclassOfForeignSuperclass mock =
+                mock(
+                        SubclassOfForeignSuperclass.class,
+                        withSettings()
+                                .mockMaker(MockMakers.SUBCLASS_FALLBACK)
+                                .serializable(SerializableMode.ACROSS_CLASSLOADERS));
+        assertNotNull(ObjectStreamClass.lookup(mock.getClass()));
     }
 
     @Test

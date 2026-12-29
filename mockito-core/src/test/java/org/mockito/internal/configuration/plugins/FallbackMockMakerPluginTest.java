@@ -11,6 +11,7 @@ import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Enumeration;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -45,9 +46,18 @@ public class FallbackMockMakerPluginTest {
         Files.createDirectories(config.getParent());
         Files.write(config, MockMakers.SUBCLASS_FALLBACK.getBytes(StandardCharsets.UTF_8));
         ClassLoader previous = Thread.currentThread().getContextClassLoader();
+        String resourceName = "mockito-extensions/" + MockMaker.class.getName();
         try (URLClassLoader loader =
                 new URLClassLoader(
-                        new URL[] {root.toUri().toURL()}, MockMaker.class.getClassLoader())) {
+                        new URL[] {root.toUri().toURL()}, MockMaker.class.getClassLoader()) {
+                    @Override
+                    public Enumeration<URL> getResources(String name) throws java.io.IOException {
+                        if (resourceName.equals(name)) {
+                            return findResources(name);
+                        }
+                        return super.getResources(name);
+                    }
+                }) {
             Thread.currentThread().setContextClassLoader(loader);
             MockMaker maker =
                     new PluginInitializer(
