@@ -9,6 +9,7 @@ import static org.mockito.internal.exceptions.Reporter.fieldInitialisationThrewE
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -71,19 +72,27 @@ public class ConstructorInjection extends MockInjectionStrategy {
         @Override
         public Object[] resolveTypeInstances(Class<?>... argTypes) {
             List<Object> argumentInstances = new ArrayList<>(argTypes.length);
+            Set<Object> used = new HashSet<>();
             for (Class<?> argType : argTypes) {
-                argumentInstances.add(objectThatIsAssignableFrom(argType));
+                argumentInstances.add(objectThatIsAssignableFrom(argType, used));
             }
             return argumentInstances.toArray();
         }
 
-        private Object objectThatIsAssignableFrom(Class<?> argType) {
+        private Object objectThatIsAssignableFrom(Class<?> argType, Set<Object> used) {
+            Object fallback = null;
             for (Object object : objects) {
                 if (argType.isAssignableFrom(object.getClass())) {
-                    return object;
+                    if (fallback == null) {
+                        fallback = object;
+                    }
+                    if (used.add(object)) {
+                        return object;
+                    }
                 }
             }
-            return null;
+            // Reuse a matching mock only when every candidate of this type is already taken.
+            return fallback;
         }
     }
 }
