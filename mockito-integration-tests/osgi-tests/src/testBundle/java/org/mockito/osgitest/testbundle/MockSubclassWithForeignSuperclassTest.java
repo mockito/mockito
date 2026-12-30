@@ -5,12 +5,17 @@
 package org.mockito.osgitest.testbundle;
 
 import java.io.ObjectStreamClass;
+import java.io.Serializable;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.MockMakers;
 import org.mockito.Mockito;
+import org.mockito.invocation.MockHandler;
+import org.mockito.mock.MockCreationSettings;
 import org.mockito.mock.SerializableMode;
 
 import static org.junit.Assert.assertEquals;
@@ -94,6 +99,86 @@ public class MockSubclassWithForeignSuperclassTest {
                                 .mockMaker(MockMakers.SUBCLASS_FALLBACK)
                                 .serializable(SerializableMode.ACROSS_CLASSLOADERS));
         assertNotNull(ObjectStreamClass.lookup(mock.getClass()));
+    }
+
+    // The fallback maker and its settings live in Mockito internal packages, which are
+    // not exported to this bundle, so they are loaded through Mockito's own class loader.
+    @Test
+    public void fallback_createMockType_resolves_descriptor_for_fresh_maker() throws Exception {
+        Object mockMaker = fallbackMaker();
+
+        Class<? extends SubclassOfForeignSuperclass> mockType =
+                createMockType(mockMaker, acrossClassloadersSettings());
+
+        assertNotNull(ObjectStreamClass.lookup(mockType));
+    }
+
+    @Test
+    public void fallback_createMockType_resolves_descriptor_when_ordinary_class_was_cached()
+            throws Exception {
+        Object mockMaker = fallbackMaker();
+        MockCreationSettings<SubclassOfForeignSuperclass> settings = acrossClassloadersSettings();
+
+        // An earlier creation attempt on this same maker primes its ordinary cache;
+        // createMockType must still not hand back that ordinary class.
+        Method createMock =
+                mockMaker
+                        .getClass()
+                        .getMethod("createMock", MockCreationSettings.class, MockHandler.class);
+        MockHandler handler =
+                (MockHandler)
+                        Proxy.newProxyInstance(
+                                MockHandler.class.getClassLoader(),
+                                new Class<?>[] {MockHandler.class},
+                                (proxy, method, args) -> null);
+        createMock.invoke(mockMaker, settings, handler);
+
+        Class<? extends SubclassOfForeignSuperclass> mockType =
+                createMockType(mockMaker, acrossClassloadersSettings());
+
+        assertNotNull(ObjectStreamClass.lookup(mockType));
+    }
+
+    private static Object fallbackMaker() throws Exception {
+        return Class.forName(
+                        "org.mockito.internal.creation.bytebuddy.FallbackSubclassMockMaker",
+                        true,
+                        Mockito.class.getClassLoader())
+                .getDeclaredConstructor()
+                .newInstance();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static MockCreationSettings<SubclassOfForeignSuperclass> acrossClassloadersSettings()
+            throws Exception {
+        Class<?> settingsType =
+                Class.forName(
+                        "org.mockito.internal.creation.settings.CreationSettings",
+                        true,
+                        Mockito.class.getClassLoader());
+        Object settings = settingsType.getDeclaredConstructor().newInstance();
+        settingsType
+                .getMethod("setTypeToMock", Class.class)
+                .invoke(settings, SubclassOfForeignSuperclass.class);
+        settingsType
+                .getMethod("setSerializableMode", SerializableMode.class)
+                .invoke(settings, SerializableMode.ACROSS_CLASSLOADERS);
+        // Serializable as an extra interface mirrors what mock() settings prepare for
+        // ACROSS_CLASSLOADERS, so the generated type actually has a stream descriptor.
+        settingsType
+                .getMethod("setExtraInterfaces", java.util.Set.class)
+                .invoke(settings, java.util.Collections.singleton(Serializable.class));
+        return (MockCreationSettings<SubclassOfForeignSuperclass>) settings;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Class<? extends SubclassOfForeignSuperclass> createMockType(
+            Object mockMaker, MockCreationSettings<SubclassOfForeignSuperclass> settings)
+            throws Exception {
+        Method createMockType =
+                mockMaker.getClass().getMethod("createMockType", MockCreationSettings.class);
+        return (Class<? extends SubclassOfForeignSuperclass>)
+                createMockType.invoke(mockMaker, settings);
     }
 
     @Test
