@@ -30,6 +30,7 @@ import static org.mockito.internal.verification.VerificationModeFactory.noMoreIn
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 
 import org.jspecify.annotations.Nullable;
@@ -44,6 +45,7 @@ import org.mockito.exceptions.misusing.NotAMockException;
 import org.mockito.internal.configuration.plugins.Plugins;
 import org.mockito.internal.creation.MockSettingsImpl;
 import org.mockito.internal.invocation.finder.VerifiableInvocationsFinder;
+import org.mockito.internal.junit.DefaultStubbingLookupListener;
 import org.mockito.internal.listeners.VerificationStartedNotifier;
 import org.mockito.internal.progress.MockingProgress;
 import org.mockito.internal.stubbing.DefaultLenientStubber;
@@ -81,6 +83,7 @@ public class MockitoCore {
         checkDoNotMockAnnotation(creationSettings);
         T mock = createMock(creationSettings);
         mockingProgress().mockingStarted(mock, creationSettings);
+        attachStrictStubsListener(creationSettings);
         return mock;
     }
 
@@ -91,6 +94,7 @@ public class MockitoCore {
         MockMaker.StaticMockControl<T> control = createStaticMock(classToMock, creationSettings);
         control.enable();
         mockingProgress().mockingStarted(classToMock, creationSettings);
+        attachStrictStubsListener(creationSettings);
         return new MockedStaticImpl<>(control);
     }
 
@@ -105,6 +109,7 @@ public class MockitoCore {
         MockMaker.SingletonMockControl<T> control = createSingletonMock(instance, creationSettings);
         control.enable();
         mockingProgress().singletonMockingStarted(instance, creationSettings);
+        attachStrictStubsListener(creationSettings);
         return new MockedSingletonImpl<>(control);
     }
 
@@ -119,6 +124,7 @@ public class MockitoCore {
             Class<T> typeToMock,
             Function<MockedConstruction.Context, ? extends MockSettings> settingsFactory,
             MockedConstruction.MockInitializer<T> mockInitializer) {
+        AtomicBoolean strictStubsListenerAttached = new AtomicBoolean();
         Function<MockedConstruction.Context, MockCreationSettings<T>> creationSettings =
                 context -> {
                     MockSettings settings = settingsFactory.apply(context);
@@ -131,12 +137,33 @@ public class MockitoCore {
                                         + "'\n"
                                         + "At the moment, you cannot override the MockMaker for construction mocks.");
                     }
-                    return impl.build(typeToMock);
+                    MockCreationSettings<T> builtSettings = impl.build(typeToMock);
+                    if (strictStubsListenerAttached.compareAndSet(false, true)) {
+                        attachStrictStubsListener(builtSettings);
+                    }
+                    return builtSettings;
                 };
         MockMaker.ConstructionMockControl<T> control =
                 createConstructionMock(typeToMock, creationSettings, mockInitializer);
         control.enable();
         return new MockedConstructionImpl<>(control);
+    }
+
+    /**
+     * When no session, rule or extension is active, no test listener has attached itself to the
+     * mock, which would silently ignore the per-mock strictness. Attach an internal listener
+     * eagerly; it determines the actual strictness per lookup, preferring stubbing level and mock
+     * level strictness over the null test level strictness. When a session is active, its listener
+     * was notified during mockingStarted and keeps precedence, e.g. for mismatch reporting.
+     *
+     * <p>https://github.com/mockito/mockito/issues/3262
+     */
+    private static void attachStrictStubsListener(MockCreationSettings<?> creationSettings) {
+        if (creationSettings.getStrictness() == Strictness.STRICT_STUBS) {
+            creationSettings
+                    .getStubbingLookupListeners()
+                    .add(new DefaultStubbingLookupListener(null));
+        }
     }
 
     public <T> OngoingStubbing<T> when(@Nullable T methodCall) {
