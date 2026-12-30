@@ -8,11 +8,17 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.mockSingleton;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
 import org.junit.Test;
+import org.mockito.MockedConstruction;
+import org.mockito.MockedSingleton;
+import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.mockito.MockitoSession;
 import org.mockito.exceptions.misusing.PotentialStubbingProblem;
@@ -77,5 +83,60 @@ public class StrictnessOutsideSessionTest {
         // strict stubbing implies that realized stubbings are marked as verified,
         // the same way as when the mock is created during a session
         verifyNoMoreInteractions(strictMock);
+    }
+
+    @Test
+    public void strict_static_mock_created_outside_session_fails_on_stubbing_arg_mismatch() {
+        try (MockedStatic<StrictnessTargets.StaticTarget> staticMock =
+                mockStatic(
+                        StrictnessTargets.StaticTarget.class,
+                        withSettings().strictness(Strictness.STRICT_STUBS))) {
+            staticMock.when(() -> StrictnessTargets.StaticTarget.simpleMethod("1")).thenReturn("1");
+
+            assertThatThrownBy(() -> StrictnessTargets.invokeStaticSimpleMethod("3"))
+                    .isInstanceOf(PotentialStubbingProblem.class);
+        }
+    }
+
+    @Test
+    public void lenient_static_mock_created_outside_session_does_not_fail_on_arg_mismatch() {
+        try (MockedStatic<StrictnessTargets.StaticTarget> staticMock =
+                mockStatic(
+                        StrictnessTargets.StaticTarget.class,
+                        withSettings().strictness(Strictness.LENIENT))) {
+            staticMock.when(() -> StrictnessTargets.StaticTarget.simpleMethod("1")).thenReturn("1");
+
+            assertThatCode(() -> StrictnessTargets.invokeStaticSimpleMethod("3"))
+                    .doesNotThrowAnyException();
+        }
+    }
+
+    @Test
+    public void strict_singleton_mock_created_outside_session_fails_on_stubbing_arg_mismatch() {
+        try (MockedSingleton<StrictnessTargets.SingletonTarget> singletonMock =
+                mockSingleton(
+                        StrictnessTargets.SingletonTarget.INSTANCE,
+                        withSettings().strictness(Strictness.STRICT_STUBS))) {
+            when(StrictnessTargets.SingletonTarget.INSTANCE.simpleMethod("1")).thenReturn("1");
+
+            assertThatThrownBy(() -> StrictnessTargets.invokeSingletonSimpleMethod("3"))
+                    .isInstanceOf(PotentialStubbingProblem.class);
+        }
+    }
+
+    @Test
+    public void strict_construction_mock_created_outside_session_fails_on_stubbing_arg_mismatch() {
+        try (MockedConstruction<StrictnessTargets.ConstructionTarget> constructionMock =
+                mockConstruction(
+                        StrictnessTargets.ConstructionTarget.class,
+                        withSettings().strictness(Strictness.STRICT_STUBS))) {
+            StrictnessTargets.ConstructionTarget instance =
+                    new StrictnessTargets.ConstructionTarget();
+            when(constructionMock.constructed().get(0).simpleMethod("1")).thenReturn("1");
+
+            assertThatThrownBy(
+                            () -> StrictnessTargets.invokeConstructionSimpleMethod(instance, "3"))
+                    .isInstanceOf(PotentialStubbingProblem.class);
+        }
     }
 }
