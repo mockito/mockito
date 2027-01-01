@@ -17,10 +17,13 @@ import org.mockito.Mockito;
 import org.mockito.invocation.MockHandler;
 import org.mockito.mock.MockCreationSettings;
 import org.mockito.mock.SerializableMode;
+import org.mockito.osgitest.otherbundle.SuperclassWithForeignType;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.Mockito.mock;
@@ -51,6 +54,48 @@ public class MockSubclassWithForeignSuperclassTest {
     @After
     public void restoreContextLoader() {
         Thread.currentThread().setContextClassLoader(previousContextLoader);
+    }
+
+    public abstract static class AbstractSubclassOfForeignSuperclass
+            extends SuperclassWithForeignType {
+        public abstract String abstractName();
+    }
+
+    @Test
+    public void inline_maker_mocks_concrete_subclass() {
+        SubclassOfForeignSuperclass mock =
+                mock(
+                        SubclassOfForeignSuperclass.class,
+                        withSettings().mockMaker(MockMakers.INLINE));
+        assertSame(SubclassOfForeignSuperclass.class, mock.getClass());
+        when(mock.name()).thenReturn("mocked");
+        assertEquals("mocked", mock.name());
+    }
+
+    @Test
+    public void inline_maker_spies_on_concrete_subclass() {
+        SubclassOfForeignSuperclass spy =
+                mock(
+                        SubclassOfForeignSuperclass.class,
+                        withSettings()
+                                .mockMaker(MockMakers.INLINE)
+                                .spiedInstance(new SubclassOfForeignSuperclass())
+                                .defaultAnswer(Mockito.CALLS_REAL_METHODS));
+        assertSame(SubclassOfForeignSuperclass.class, spy.getClass());
+        assertEquals("super", spy.name());
+    }
+
+    @Test
+    public void inline_maker_mocks_abstract_subclass() {
+        AbstractSubclassOfForeignSuperclass mock =
+                mock(
+                        AbstractSubclassOfForeignSuperclass.class,
+                        withSettings().mockMaker(MockMakers.INLINE));
+        assertNotSame(AbstractSubclassOfForeignSuperclass.class, mock.getClass());
+        when(mock.abstractName()).thenReturn("abstract");
+        when(mock.name()).thenReturn("mocked");
+        assertEquals("abstract", mock.abstractName());
+        assertEquals("mocked", mock.name());
     }
 
     @Test
