@@ -38,5 +38,23 @@ public final class MockMakers {
      */
     public static final String SUBCLASS = "mock-maker-subclass";
 
+    /**
+     * Opt-in subclass mock maker for environments such as OSGi, where a superclass
+     * may have a different class loader from the mocked type. It first tries the
+     * ordinary {@link #SUBCLASS} strategy and, on {@link NoClassDefFoundError},
+     * retries with superclass class loaders when they differ.
+     * The fallback may lose package-private access because it can define the mock
+     * in a different class loader. It has the same limitations as {@link #SUBCLASS}.
+     * <p>
+     * Enable this globally by placing {@code mock-maker-subclass-fallback} in
+     * {@code mockito-extensions/org.mockito.plugins.MockMaker}, or for an individual mock:
+     * <pre>{@code
+     * Mockito.mock(MyType.class, Mockito.withSettings().mockMaker(MockMakers.SUBCLASS_FALLBACK));
+     * }</pre>
+     *
+     * @since 5.26.0
+     */
+    public static final String SUBCLASS_FALLBACK = "mock-maker-subclass-fallback";
+
     private MockMakers() {}
 }

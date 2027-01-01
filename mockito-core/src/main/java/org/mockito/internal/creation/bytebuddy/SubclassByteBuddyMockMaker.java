@@ -36,8 +36,13 @@ public class SubclassByteBuddyMockMaker implements ClassCreatingMockMaker {
     }
 
     public SubclassByteBuddyMockMaker(ModuleHandler handler) {
+        this(handler, false);
+    }
+
+    SubclassByteBuddyMockMaker(ModuleHandler handler, boolean includeSuperclassLoaders) {
         cachingMockBytecodeGenerator =
-                new TypeCachingBytecodeGenerator(new SubclassBytecodeGenerator(handler), false);
+                new TypeCachingBytecodeGenerator(
+                        new SubclassBytecodeGenerator(handler, includeSuperclassLoaders), false);
     }
 
     @Override
